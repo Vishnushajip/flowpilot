@@ -2,14 +2,12 @@ import {
   ArrowRight,
   ArrowUpRight,
   Sparkles,
-  ChartNoAxesCombined,
   Globe2,
   CalendarClock,
   Lightbulb,
 } from 'lucide-react'
 import { AppButton } from '@/core/components/controls'
 import { Brand, Plane } from '@/core/components/brand'
-import { Preview } from '@/features/landing/preview'
 import { Plans } from '@/features/billing/plans'
 const repo = process.env.NEXT_PUBLIC_GITHUB_URL
 export default function Home() {
@@ -66,12 +64,11 @@ export default function Home() {
           <AppButton href="/signup">
             Start for free <ArrowRight />
           </AppButton>
-          <AppButton href="/sample" variant="outline">
-            <ChartNoAxesCombined /> Sample report
+          <AppButton href="/login" variant="outline">
+            Sign in
           </AppButton>
         </div>
       </section>
-      <Preview />
       <section id="how" className="explain">
         <h2>How it works</h2>
         <div className="columns">

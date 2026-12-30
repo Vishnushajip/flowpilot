@@ -2,7 +2,7 @@
 
 [![FlowPilot checks](https://github.com/Vishnushajip/flowpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Vishnushajip/flowpilot/actions/workflows/ci.yml)
 
-FlowPilot visits a public website on a schedule, scores the homepage and up to five linked pages, and stores each report. Paid plans add AI recommendations based on the report. Open **Sample report** on the homepage to explore a saved GitHub audit without signing up.
+FlowPilot visits a public website on a schedule, scores the homepage and up to five linked pages, and stores each report. Paid plans add AI recommendations based on the report. Sign up to add your website and run live audits.
 
 ## Run locally
 

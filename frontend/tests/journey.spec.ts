@@ -1,12 +1,10 @@
 import { test, expect } from '@playwright/test'
-test('public report, keyboard, phone width and offline recovery', async ({ page, context }) => {
+test('landing page, keyboard focus, phone width and offline recovery', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
-  await page.getByRole('link', { name: 'Sample report' }).click()
-  await expect(page.getByRole('heading', { name: 'Pages checked' })).toBeVisible()
-  await page.locator('summary').first().focus()
-  await page.keyboard.press('Enter')
-  await expect(page.locator('details[open]')).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: /Website health/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Start for free' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Sample report' })).toHaveCount(0)
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390)
