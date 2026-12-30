@@ -1,0 +1,88 @@
+services:
+  - type: web
+    name: flowpilot-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: production
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health/ready
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AI_MODEL
+        sync: false
+      - key: AI_PROVIDER
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: JWE_ENCRYPTION_KEY
+        sync: false
+      - key: JWT_ACCESS_MINUTES
+        value: '15'
+      - key: JWT_REFRESH_DAYS
+        value: '7'
+      - key: MONGODB_URI
+        sync: false
+      - key: PROXY_SECRET
+        sync: false
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_TOKEN
+        sync: false
+      - key: QSTASH_URL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_MODE
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_FROM_NAME
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_USER
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: WORKER_URL
+        sync: false
+
+  - type: web
+    name: flowpilot
+    runtime: node
+    plan: free
+    region: singapore
+    branch: production
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -H 0.0.0.0 -p ${PORT:-3000}
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BACKEND_INTERNAL_URL
+        sync: false
+      - key: NEXT_PUBLIC_GITHUB_URL
+        value: https://github.com/Vishnushajip/flowpilot
+      - key: PROXY_SECRET
+        sync: false
