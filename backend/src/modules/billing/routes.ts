@@ -120,6 +120,7 @@ export const webhook: RequestHandler = async (req, res) => {
     } else await syncPayment(reported, id)
   }
   if (event === 'refund.processed') {
+    if (!payload?.refund?.entity) return void res.json({ ok: true })
     const item = refund.parse(payload.refund.entity)
     const row = await Payment.findOne({ paymentId: item.payment_id })
     if (row && row.amount === item.amount)
