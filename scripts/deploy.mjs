@@ -49,7 +49,7 @@ function deployViaGitHub() {
     run('git', ['push', 'origin', 'main'])
   }
 
-  console.log('\n==> Promoting main -> production to trigger GitHub Actions CI & Vercel deploy...')
+  console.log('\n==> Promoting main -> production to trigger GitHub Actions CI & Render auto-deploy...')
   try {
     run('git', ['checkout', '-B', 'production', 'origin/production'])
     const ff = run('git', ['merge', '--ff-only', 'main'], { allowFail: true })
@@ -64,7 +64,7 @@ function deployViaGitHub() {
   }
 
   console.log('\nDone! Pushed to origin/production.')
-  console.log('GitHub Actions CI & Vercel Production deployments for backend and frontend have been triggered.')
+  console.log('GitHub Actions CI & Render production deployments for flowpilot-api and flowpilot have been triggered.')
   console.log('Track runs: https://github.com/Vishnushajip/flowpilot/actions')
 }
 

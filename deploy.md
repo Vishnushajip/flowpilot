@@ -1,51 +1,28 @@
 # Deploying FlowPilot
 
-FlowPilot uses two separate Vercel projects — **`backend`** (Express API) and **`frontend`** (Next.js App Router) — plus a separate **`production`** Git branch.
+FlowPilot uses two separate **Render** Web Services — **`flowpilot-api`** (Express backend) and **`flowpilot`** (Next.js App Router frontend) — defined in [`render.yaml`](render.yaml) on the **`production`** Git branch.
 
 ## Branches
 
 | Branch | Purpose |
 | --- | --- |
 | `main` | Active development & CI checks only (no production deploy) |
-| `production` | Production branch — deploys to Vercel only when pushed here |
+| `production` | Production branch — auto-deploys to Render only when pushed here |
 
-## Deploy Only From `production` (Vercel Setting)
+## One-Command Deploy (`npm run deploy`)
 
-In **both** Vercel projects (`flowpilot-api-vs` and `flowpilot-vs`):
-1. Open **Settings → Git**.
-2. Set **Production Branch** to **`production`** (instead of `main`).
-3. Save — pushes to `main` will run GitHub Actions CI checks only and will **not** deploy to production until promoted to `production`.
-
-## One-Command Deploy (Backend + Frontend Separately)
-
-Make sure you have authenticated with Vercel once:
+Run from the repository root:
 
 ```sh
-npx vercel login
-```
-
-Then run from the repository root:
-
-```sh
-# Trigger GitHub Actions CI + Vercel Production deploy (promotes main -> production)
+# Promote main -> production on GitHub (triggers GitHub Actions CI + Render auto-deploy)
 npm run deploy
-
-# Direct Vercel CLI deploy for both backend and frontend
-npm run deploy -- --cli
-
-# Deploy only backend (Vercel CLI)
-npm run deploy -- --backend
-
-# Deploy only frontend (Vercel CLI)
-npm run deploy -- --frontend
-
-# Deploy preview builds instead of production (Vercel CLI)
-npm run deploy -- --preview
 ```
 
-> Under the hood, `npm run deploy` runs `scripts/deploy.mjs`, which promotes `main` → `production` and pushes to `origin/production` (triggering GitHub Actions CI and Vercel's GitHub-linked deployments for both `flowpilot-api-vs` and `flowpilot-vs`). Passing `--cli`, `--backend`, `--frontend`, or `--preview` invokes `npx vercel` directly from the repo root using each folder's `.vercel/project.json`.
+Under the hood, `npm run deploy` runs `scripts/deploy.mjs`, which fetches `origin/main` and `origin/production`, pushes local `main` commits, merges `main` → `production`, and pushes to `origin/production`.
 
-## Promote `main` to `production`
+Both Render services watch the **`production`** branch with `autoDeploy: true`, so every push triggers both services automatically.
+
+## Promote `main` to `production` Manually
 
 ```sh
 git checkout production
@@ -67,9 +44,9 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs aut
 ## Post-Deploy Checks
 
 ```sh
-curl -fsS https://flowpilot-api-vs.vercel.app/health
-curl -fsS https://flowpilot-api-vs.vercel.app/health/ready
-curl -i  https://flowpilot-vs.vercel.app/api/auth/me   # expect HTTP 401 when signed out
+curl -fsS https://flowpilot-api.onrender.com/health
+curl -fsS https://flowpilot-api.onrender.com/health/ready
+curl -i  https://flowpilot.onrender.com/api/auth/me   # expect HTTP 401 when signed out
 ```
 
 To register or refresh the QStash 3-minute worker schedule after changing `WORKER_URL`:
@@ -78,4 +55,4 @@ To register or refresh the QStash 3-minute worker schedule after changing `WORKE
 npm --prefix backend run schedule
 ```
 
-See [docs/deployment.md](docs/deployment.md) for Vercel environment variable setup and [README.md](README.md) for local development.
+See [README.md](README.md) for local development.
