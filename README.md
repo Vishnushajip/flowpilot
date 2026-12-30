@@ -6,7 +6,7 @@ FlowPilot visits a public website on a schedule, scores the homepage and up to f
 
 ## Run locally
 
-Use Node.js 22.18+ and npm. On Windows, macOS or Linux, open two terminals in the repository root. The local helper starts persistent PostgreSQL and a single-member MongoDB replica set on loopback. It downloads database binaries on first use. Allow extra time on a slow connection.
+Use Node.js 22.18+ and npm. On Windows, macOS or Linux, open two terminals in the repository root. The local helper starts persistent . and a single-member MongoDB replica set on loopback. It downloads database binaries on first use. Allow extra time on a slow connection.
 
 In the first terminal, run
 
@@ -18,7 +18,7 @@ npm run setup
 npm run db
 ```
 
-Leave it running. After **MongoDB and PostgreSQL ready** appears, use the second terminal.
+Leave it running. After **MongoDB and . ready** appears, use the second terminal.
 
 ```sh
 npm --prefix backend run generate
@@ -36,11 +36,11 @@ Open [FlowPilot](http://localhost:3000). Sign up, or use the locally generated a
 
 ## Plans
 
-| Plan | 30-day price | Sites | Fastest interval | AI |
-| --- | --- | --- | --- | --- |
-| Free | ₹0 | 1 | Daily | No |
-| Pro | ₹499 | 10 | Hourly | Yes |
-| Business | ₹1,499 | Unlimited | 15 minutes | Yes, priority queue |
+| Plan     | 30-day price | Sites     | Fastest interval | AI                  |
+| -------- | ------------ | --------- | ---------------- | ------------------- |
+| Free     | ₹0           | 1         | Daily            | No                  |
+| Pro      | ₹499         | 10        | Hourly           | Yes                 |
+| Business | ₹1,499       | Unlimited | 15 minutes       | Yes, priority queue |
 
 A confirmed payment starts a 30-day term. Renewal is manual. Cancellation takes effect immediately. The billing page shows previous orders, current limits and expiry. The administrator can initiate full refunds.
 
@@ -48,16 +48,16 @@ A confirmed payment starts a 30-day term. Renewal is manual. Cancellation takes 
 
 The free audit path works without external credentials. The API reports missing service configuration instead of generating artificial results. Restart the apps after editing environment files.
 
-| File | Values | Purpose |
-| --- | --- | --- |
-| `backend/.env` | `APP_URL`, `PORT`, `MONGODB_URI`, `DATABASE_URL` | Website origin, local listener and pooled database connections |
-| `backend/.env` | `JWE_ENCRYPTION_KEY`, `PROXY_SECRET`, `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS` | 64 hex characters for JWE, independent proxy secret, access and refresh lifetimes |
-| `backend/.env` | `RAZORPAY_MODE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Use test keys locally. Live mode requires HTTPS, matching live keys and a separate webhook secret |
-| `backend/.env` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL` | Gmail SMTP with STARTTLS on port 587. Use a Gmail app password and permitted sender |
-| `backend/.env` | `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY` | OpenAI-compatible base URL, model and key. Defaults to the OpenRouter free router |
-| `backend/.env` | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional shared rate limits, immutable report cache and scheduler gate |
-| `backend/.env` | `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `WORKER_URL` | External scheduling. The token is only needed when registering the schedule |
-| `frontend/.env` | `BACKEND_INTERNAL_URL`, `PROXY_SECRET`, `NEXT_PUBLIC_GITHUB_URL` | Server-side proxy target, matching proxy secret and public repository link |
+| File            | Values                                                                                              | Purpose                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `backend/.env`  | `APP_URL`, `PORT`, `MONGODB_URI`, `DATABASE_URL`                                                    | Website origin, local listener and pooled database connections                                    |
+| `backend/.env`  | `JWE_ENCRYPTION_KEY`, `PROXY_SECRET`, `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS`                      | 64 hex characters for JWE, independent proxy secret, access and refresh lifetimes                 |
+| `backend/.env`  | `RAZORPAY_MODE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`                | Use test keys locally. Live mode requires HTTPS, matching live keys and a separate webhook secret |
+| `backend/.env`  | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL`     | Gmail SMTP with STARTTLS on port 587. Use a Gmail app password and permitted sender               |
+| `backend/.env`  | `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`                                                             | OpenAI-compatible base URL, model and key. Defaults to the OpenRouter free router                 |
+| `backend/.env`  | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                                                | Optional shared rate limits, immutable report cache and scheduler gate                            |
+| `backend/.env`  | `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `WORKER_URL` | External scheduling. The token is only needed when registering the schedule                       |
+| `frontend/.env` | `BACKEND_INTERNAL_URL`, `PROXY_SECRET`, `NEXT_PUBLIC_GITHUB_URL`                                    | Server-side proxy target, matching proxy secret and public repository link                        |
 
 The [production website](https://flowpilot-vs.vercel.app) is configured for live Razorpay payments. Use a separate database and test keys for any checkout walkthrough. Never pay to test the production deployment.
 
