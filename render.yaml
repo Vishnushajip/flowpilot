@@ -13,6 +13,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: ENABLE_CRON
+        value: 'false'
       - key: AI_MODEL
         sync: false
       - key: AI_PROVIDER

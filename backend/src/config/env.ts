@@ -4,6 +4,11 @@ export const production = process.env.NODE_ENV === 'production'
 export const env = z
   .object({
     PORT: z.coerce.number().default(5000),
+    HOST: z.string().min(1).default('127.0.0.1'),
+    ENABLE_CRON: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     APP_URL: z.url().transform((v) => new URL(v).origin),
     ADMIN_URL: z
       .url()
