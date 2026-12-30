@@ -113,6 +113,17 @@ function fmtDate(value?: string) {
   })
 }
 
+function fmtRelative(value?: string) {
+  if (!value) return 'Never'
+  const diff = Math.max(0, Date.now() - new Date(value).getTime())
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  return `${Math.floor(hrs / 24)}d ago`
+}
+
 function fmtMeta(meta?: Record<string, unknown>) {
   if (!meta) return ''
   if (meta.oldPlan && meta.newPlan) return `${String(meta.oldPlan)} → ${String(meta.newPlan)}`
@@ -739,49 +750,63 @@ export default function Admin() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div
-                    className="rounded-xl p-3"
+                    className="rounded-2xl p-3.5"
                     style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
                   >
-                    <p className="text-xs">Websites</p>
-                    <b className="text-lg">{selectedUser.siteCount}</b>
+                    <p className="text-[11px] font-medium uppercase tracking-wide">Websites</p>
+                    <b className="mt-1 block text-xl">{selectedUser.siteCount}</b>
                   </div>
                   <div
-                    className="rounded-xl p-3"
+                    className="rounded-2xl p-3.5"
                     style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
                   >
-                    <p className="text-xs">Active sessions</p>
-                    <b className="text-lg">{selectedUser.activeSessions}</b>
+                    <p className="text-[11px] font-medium uppercase tracking-wide">Sessions</p>
+                    <b className="mt-1 block text-xl">{selectedUser.activeSessions}</b>
                   </div>
                   <div
-                    className="rounded-xl p-3"
+                    className="rounded-2xl p-3.5"
                     style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
                   >
-                    <p className="text-xs">Last active</p>
-                    <b className="text-xs">{fmtDate(selectedUser.lastLoginAt)}</b>
+                    <p className="text-[11px] font-medium uppercase tracking-wide">Last active</p>
+                    <b className="mt-1 block text-sm">{fmtRelative(selectedUser.lastLoginAt)}</b>
+                    <span className="block text-[11px]" style={{ color: 'var(--muted)' }}>
+                      {fmtDate(selectedUser.lastLoginAt)}
+                    </span>
                   </div>
                   <div
-                    className="rounded-xl p-3"
+                    className="rounded-2xl p-3.5"
                     style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
                   >
-                    <p className="text-xs">Joined</p>
-                    <b className="text-xs">{fmtDate(selectedUser.createdAt)}</b>
+                    <p className="text-[11px] font-medium uppercase tracking-wide">Joined</p>
+                    <b className="mt-1 block text-sm">{fmtRelative(selectedUser.createdAt)}</b>
+                    <span className="block text-[11px]" style={{ color: 'var(--muted)' }}>
+                      {fmtDate(selectedUser.createdAt)}
+                    </span>
                   </div>
                 </div>
 
-                <AppDropdown
-                  label="Subscription plan"
-                  value={selectedUser.plan}
-                  onChange={(e) => {
-                    const next = e.target.value as Plan
-                    if (next !== selectedUser.plan)
-                      setConfirm({ kind: 'plan', user: selectedUser, plan: next })
-                  }}
-                  options={[
-                    { value: 'Free', label: 'Free (1 site · Daily)' },
-                    { value: 'Pro', label: 'Pro (10 sites · Hourly)' },
-                    { value: 'Business', label: 'Business (Unlimited · 15 min)' },
-                  ]}
-                />
+                <div
+                  className="rounded-2xl p-4"
+                  style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
+                >
+                  <AppDropdown
+                    label="Subscription plan"
+                    value={selectedUser.plan}
+                    onChange={(e) => {
+                      const next = e.target.value as Plan
+                      if (next !== selectedUser.plan)
+                        setConfirm({ kind: 'plan', user: selectedUser, plan: next })
+                    }}
+                    options={[
+                      { value: 'Free', label: 'Free (1 site · Daily)' },
+                      { value: 'Pro', label: 'Pro (10 sites · Hourly)' },
+                      { value: 'Business', label: 'Business (Unlimited · 15 min)' },
+                    ]}
+                  />
+                  <p className="mt-2 text-xs">
+                    Server-side limits and schedule minimums apply immediately on change.
+                  </p>
+                </div>
               </div>
 
               <div

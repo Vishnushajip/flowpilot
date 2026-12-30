@@ -62,25 +62,29 @@ panel.get('/users', async (req, res) => {
   ])
 
   const ids = users.map((u) => String(u._id))
-  const [siteCounts, sessionCounts] = await Promise.all([
+  const [siteCounts, sessionStats] = await Promise.all([
     Site.aggregate<{ _id: string; total: number }>([
       { $match: { owner: { $in: ids } } },
       { $group: { _id: '$owner', total: { $sum: 1 } } },
     ]),
-    Session.aggregate<{ _id: string; total: number }>([
+    Session.aggregate<{ _id: string; total: number; latest: Date }>([
       { $match: { owner: { $in: ids }, expires: { $gt: new Date() } } },
-      { $group: { _id: '$owner', total: { $sum: 1 } } },
+      { $group: { _id: '$owner', total: { $sum: 1 }, latest: { $max: '$updated' } } },
     ]),
   ])
   const siteMap = new Map(siteCounts.map((s) => [s._id, s.total]))
-  const sessionMap = new Map(sessionCounts.map((s) => [s._id, s.total]))
+  const sessionMap = new Map(sessionStats.map((s) => [s._id, s]))
 
-  const items = users.map((u) => ({
-    ...u,
-    _id: String(u._id),
-    siteCount: siteMap.get(String(u._id)) || 0,
-    activeSessions: sessionMap.get(String(u._id)) || 0,
-  }))
+  const items = users.map((u) => {
+    const stat = sessionMap.get(String(u._id))
+    return {
+      ...u,
+      _id: String(u._id),
+      siteCount: siteMap.get(String(u._id)) || 0,
+      activeSessions: stat?.total || 0,
+      lastLoginAt: u.lastLoginAt || stat?.latest || u.createdAt,
+    }
+  })
   res.json({ items, total })
 })
 

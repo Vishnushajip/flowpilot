@@ -87,7 +87,7 @@ auth.post('/signup', async (req, res) => {
   const data = credentials.extend({ name: z.string().trim().min(2).max(64) }).parse(req.body)
   const digest = await argon2.hash(data.password, { type: argon2.argon2id })
   const user = await transaction(async () => {
-    const u = await new User({ ...data, password: digest }).save()
+    const u = await new User({ ...data, password: digest, lastLoginAt: new Date() }).save()
     await challenge(u, 'verify')
     return u
   })
