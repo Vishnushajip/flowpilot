@@ -9,6 +9,7 @@ import { ArrowRight } from 'lucide-react'
 import { AppButton, AppTextField, AppPasswordField, AppCard } from '@/core/components/controls'
 import { Brand } from '@/core/components/brand'
 import { AppState } from '@/core/components/feedback'
+import { AppLoader } from '@/core/components/loader'
 import { authSchema, type Mode } from '@/core/validations/forms'
 import { api } from '@/core/services/api'
 import { toast } from '@/stores/ui'
@@ -28,6 +29,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     router = useRouter(),
     client = useQueryClient()
   const [done, setDone] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
   const {
     register,
     handleSubmit,
@@ -41,6 +43,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         throw new Error('Follow the link sent to your email.')
       const result = await api('auth/' + mode, 'POST', { ...values, token })
       if (mode === 'signup' || mode === 'login') {
+        setSigningIn(true)
         client.clear()
         client.setQueryData(['auth', 'auth/me'], result)
         const plan = new URLSearchParams(location.search).get('plan')
@@ -67,6 +70,15 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       setError('root', { message: (e as Error).message })
     }
   })
+  if (signingIn)
+    return (
+      <main className="center">
+        <div className="flex flex-col items-center gap-4">
+          <AppLoader />
+          <p className="text-sm">{mode === 'signup' ? 'Setting up your workspace…' : 'Signing you in…'}</p>
+        </div>
+      </main>
+    )
   return (
     <main className="center">
       <AppCard className="auth">
