@@ -5,7 +5,7 @@ import cookieParser from 'cookie-parser'
 import { Receiver } from '@upstash/qstash'
 import { env, production } from './config/env.js'
 import { handle, Fault, log } from './core/errors.js'
-import { connect } from './database/store.js'
+import { connect, pingMongo } from './database/store.js'
 import { matches } from './security/tokens.js'
 import { limit, authorize, admin } from './middlewares/access.js'
 import { tick } from './jobs/worker.js'
@@ -29,6 +29,10 @@ app.use((req, res, next) => {
 })
 app.get('/health', (_req, res) => {
   res.json({ ok: true })
+})
+app.get('/health/ready', async (_req, res) => {
+  await pingMongo()
+  res.json({ ok: true, mongo: 'connected', billingDb: Boolean(env.DATABASE_URL) })
 })
 if (!production) app.use('/docs', swagger.serve, swagger.setup(spec))
 app.post('/webhooks/razorpay', express.raw({ type: 'application/json', limit: '128kb' }), webhook)

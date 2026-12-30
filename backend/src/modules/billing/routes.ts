@@ -6,7 +6,7 @@ import { Fault } from '../../core/errors.js'
 import { payment, refund, razor, verify } from '../../integrations/razorpay.js'
 import { env } from '../../config/env.js'
 import { hash } from '../../security/tokens.js'
-import { checkout, cancel, syncPayment, processRefund } from './service.js'
+import { checkout, checkOrder, cancel, syncPayment, processRefund } from './service.js'
 import { page } from '../sites/routes.js'
 export const billing = Router()
 billing.use((_req, _res, next) => {
@@ -64,11 +64,23 @@ billing.post('/cancel', async (_req, res) => {
   await cancel(actor(res).id)
   res.json({ ok: true })
 })
-billing.post('/dismiss', async (_req, res) => {
-  await sql.payment.updateMany({
-    where: { activeKey: actor(res).id, status: 'PENDING' },
+billing.post('/check', async (req, res) => {
+  const owner = actor(res).id
+  const orderId = z.string().regex(/^order_\w+$/).parse(req.body?.orderId)
+  await limit('check-order:' + owner, 12, 600)
+  const row = await sql.payment.findFirst({ where: { orderId, owner } })
+  if (!row) throw new Fault(404, 'Order not found')
+  if (row.status === 'PENDING' || row.status === 'FAILED') await checkOrder(orderId)
+  const { status } = await sql.payment.findUniqueOrThrow({ where: { id: row.id } })
+  res.json({ status })
+})
+billing.post('/dismiss', async (req, res) => {
+  const id = z.uuid().parse(req.body?.id)
+  const result = await sql.payment.updateMany({
+    where: { id, activeKey: actor(res).id, status: 'PENDING',orderId:{not:null} },
     data: { status: 'VOID', activeKey: null },
   })
+  if(!result.count) throw new Fault(409, 'Order is no longer pending. Refresh payment history.')
   res.json({ ok: true })
 })
 billing.post('/refund', admin, async (req, res) => {

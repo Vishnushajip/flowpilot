@@ -76,6 +76,8 @@ test('proxy, CSRF, credentials, duplicate registration and admin authorization',
   const res = await post('auth/signup').send(credentials).expect(200)
   owner = res.body.id
   assert.equal(res.body.plan, 'Free')
+  assert.equal(res.body.paymentMode, 'test')
+  assert.equal(res.body.RAZORPAY_KEY_SECRET, undefined)
   assert.equal(res.body.password, undefined)
   assert.ok((await User.findById(owner))?.password.startsWith('$argon2id$'))
   for (const cookie of res.get('set-cookie')!) {
@@ -157,6 +159,8 @@ test('signed test webhooks validate amount and order, tolerate duplicates and de
   const row = await sql.payment.create({
     data: { owner, plan: 'Pro', amount: 49900, status: 'PENDING', orderId },
   })
+  await post('billing/check').send({orderId:'order_unrelated'}).expect(404)
+  await post('billing/dismiss').send({id:randomUUID()}).expect(409)
   function hook(status: string, amount = 49900, valid = true, refunded = 0) {
     const body = JSON.stringify({
       event: 'payment.' + status,
@@ -187,6 +191,25 @@ test('signed test webhooks validate amount and order, tolerate duplicates and de
   await hook('refunded', 49900, true, 49900).expect(200)
   assert.equal((await User.findById(owner))?.plan, 'Free')
   await cancel(owner)
+})
+test('unconfigured billing rejects new orders and missing worker signatures fail closed', async () => {
+  const saved = env.DATABASE_URL
+  const previous = {
+    QSTASH_CURRENT_SIGNING_KEY: env.QSTASH_CURRENT_SIGNING_KEY,
+    QSTASH_NEXT_SIGNING_KEY: env.QSTASH_NEXT_SIGNING_KEY,
+    WORKER_URL: env.WORKER_URL,
+  }
+  try {
+    env.DATABASE_URL = undefined
+    await post('billing/orders').send({ plan: 'Business' }).expect(503)
+    env.QSTASH_CURRENT_SIGNING_KEY = opaque()
+    env.QSTASH_NEXT_SIGNING_KEY = opaque()
+    env.WORKER_URL = 'https://worker.example.org/jobs/tick'
+    await request(app).post('/jobs/tick').send({}).expect(401)
+  } finally {
+    env.DATABASE_URL = saved
+    Object.assign(env, previous)
+  }
 })
 test('admin can disable accounts and end all sessions', async () => {
   const user = await User.create({

@@ -175,6 +175,16 @@ export async function processRefund(id: string) {
   if (result.status === 'processed')
     await syncPayment(await razor('payments/' + row.paymentId, payment), 'refund:' + result.id)
 }
+export async function checkOrder(orderId: string) {
+  const result = await razor(
+    'orders/' + orderId + '/payments',
+    z.object({ items: z.array(payment) }),
+  )
+  for (const p of result.items) {
+    if (p.order_id !== orderId) throw new Fault(409, 'Unexpected payment order')
+    await syncPayment(p, 'check:' + p.id + ':' + p.status + ':' + p.amount_refunded)
+  }
+}
 export async function reconcile() {
   const now = new Date()
   for (const s of await sql.subscription.findMany({
@@ -200,12 +210,7 @@ export async function reconcile() {
       await processRefund(r.id)
       continue
     }
-    const result = await razor(
-      'orders/' + r.orderId + '/payments',
-      z.object({ items: z.array(payment) }),
-    )
-    for (const p of result.items)
-      await syncPayment(p, 'check:' + p.id + ':' + p.status + ':' + p.amount_refunded)
+    if(r.orderId) await checkOrder(r.orderId)
   }
   await sql.payment.updateMany({
     where: {

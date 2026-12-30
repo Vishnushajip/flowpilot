@@ -46,8 +46,11 @@ export default function Billing() {
           </AppState>
         </AppCard>
       )}
+      {me.billingReady === false && (
+        <AppCard>Checkout is currently unavailable. You can still manage your websites.</AppCard>
+      )}
       <Plans me={me} choose={setPlan} busy={purchase.isPending ? purchase.variables : undefined} />
-      <History />
+      {me.billingReady !== false && <History />}
       {plan && (
         <AppConfirmationDialog
           title={'Switch to ' + plan + '?'}

@@ -44,7 +44,7 @@ export function Plans({ me, choose, busy }: { me?: Me; choose?: (plan: Plan) => 
             <div className="grow" />
             <AppButton
               href={me ? undefined : '/signup?plan=' + plan}
-              disabled={!!busy || me?.plan === plan}
+              disabled={!!busy || me?.plan === plan || me?.billingReady === false}
               busy={busy === plan}
               onClick={choose ? () => choose(plan) : undefined}
               variant={plan === 'Pro' ? 'primary' : 'outline'}

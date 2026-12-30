@@ -47,9 +47,17 @@ test('account, optimistic rollback, billing, permissions and logout', async ({ p
   await expect(page.getByText('Website unavailable')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Add your first website' })).toBeVisible()
   await page.getByRole('link', { name: 'Billing' }).click()
-  await expect(page.getByText('No payments yet')).toBeVisible()
-  await button('Switch to Pro').click()
-  await button('Back').click()
+  const billingAvailable = await page
+    .getByText('Checkout is currently unavailable.')
+    .isHidden()
+    .catch(() => true)
+  if (billingAvailable) {
+    await expect(page.getByText('No payments yet')).toBeVisible()
+    await button('Switch to Pro').click()
+    await button('Back').click()
+  } else {
+    await expect(button('Switch to Pro')).toBeDisabled()
+  }
   await page.getByRole('link', { name: 'Account', exact: true }).click()
   await expect(page.getByText('This device')).toBeVisible()
   await page.goto('/admin')

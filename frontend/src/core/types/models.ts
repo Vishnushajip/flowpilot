@@ -8,6 +8,7 @@ export type Me = {
   verified: boolean
   mailReady: boolean
   paymentMode: 'test' | 'live'
+  billingReady: boolean
   role: 'user' | 'admin'
   plans: Record<Plan, { limit: number | null; amount: number; minimum: number }>
 }

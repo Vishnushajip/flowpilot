@@ -43,15 +43,17 @@ export async function pay(plan: Plan, me: Me) {
         api('billing/verify', 'POST', result).then(resolve, reject)
       },
       modal: {
-        ondismiss: () => {
-          if (!verifying)
-            reject(
-              new Error(
-                failed
-                  ? 'Payment failed. Review payment history before trying again.'
-                  : 'Checkout closed. You can resume the order in billing.',
-              ),
-            )
+        ondismiss: async () => {
+          if (verifying) return
+          const result = await api<{status:string}>('billing/check','POST',{orderId:order.order_id}).catch(()=>null)
+          if (verifying) return
+          if (result?.status === 'PAID') return resolve(result)
+          const message = result?.status === 'FAILED'
+            ? 'Payment failed. Review payment history before trying again.'
+            : result?.status === 'PENDING' && !failed
+              ? 'Checkout closed. You can resume the order in billing.'
+              : 'Payment is unconfirmed. Check payment history before trying again.'
+          reject(new Error(message))
         },
       },
     })

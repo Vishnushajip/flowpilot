@@ -4,5 +4,5 @@ export default defineConfig({
   workers: 1,
   timeout: 120000,
   expect: { timeout: 20000 },
-  use: { baseURL: 'http://localhost:3000', trace: 'off' },
+  use: { baseURL: 'http://localhost:' + (Number(process.env.QA_PORT) || 3000), trace: 'off' },
 })

@@ -45,7 +45,7 @@ test('missing configuration, unreachable sites and raw service errors fail safel
   assert.equal(reason(new Error('secret database URL')), 'Service temporarily unavailable')
   assert.equal(adviceSchema.safeParse([{ category: 'Performance', action: 'do it' }]).success, false)
 })
-test('AI connector validates responses, tracks usage and sends only the saved report', async () => {
+test('AI connector validates responses, tracks usage and sends only the saved report', async (t) => {
   if (!env.MONGODB_URI.startsWith('mongodb://127.0.0.1:')) throw Error('Test database must be local')
   const name = 'flowpilot_test_' + opaque().slice(0, 16)
   const url = new URL(env.MONGODB_URI)
@@ -101,6 +101,22 @@ test('AI connector validates responses, tracks usage and sends only the saved re
     assert.equal(result.advice.length, 1)
     assert.deepEqual(JSON.parse(captured[0]!), report)
     await assert.rejects(advise(report, 'test'), /invalid suggestions/)
+    env.AI_PROVIDER = 'https://api.groq.com/openai/v1'
+    env.AI_MODEL = 'openai/gpt-oss-120b'
+    const groq = t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
+      const body = JSON.parse(String(options.body))
+      assert.equal(body.response_format.json_schema.strict, true)
+      assert.equal(body.response_format.json_schema.schema.additionalProperties, false)
+      assert.equal(body.reasoning_effort, 'low')
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify({ advice: result.advice }) } }],
+      })
+    })
+    assert.deepEqual((await advise(report, 'groq')).advice, result.advice)
+    groq.mock.mockImplementation(async () =>
+      Response.json({ error: { code: 'json_validate_failed' } }, { status: 400 }),
+    )
+    await assert.rejects(advise(report, 'groq'), (e: unknown) => e instanceof Fault && e.status === 502)
   } finally {
     server.close()
     if (mongoose.connection.name === name) await mongoose.connection.dropDatabase()

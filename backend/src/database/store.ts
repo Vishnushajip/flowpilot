@@ -7,11 +7,17 @@ let pending: Promise<typeof mongoose> | undefined
 export async function connect() {
   if (mongoose.connection.readyState === 1) return
   pending ??= mongoose
-    .connect(env.MONGODB_URI, { maxPoolSize: 8, serverSelectionTimeoutMS: 5000 })
+    .connect(env.MONGODB_URI, { maxPoolSize: 8, serverSelectionTimeoutMS: 8000 })
     .finally(() => {
       pending = undefined
     })
   await pending
+}
+export async function pingMongo() {
+  await connect()
+  const db = mongoose.connection.db
+  if (!db) throw new Error('MongoDB connection handle unavailable')
+  await db.admin().ping()
 }
 mongoose.set('transactionAsyncLocalStorage', true)
 export const transaction = <T>(fn: () => Promise<T>) => mongoose.connection.transaction(fn)
