@@ -2,7 +2,7 @@
 
 [![FlowPilot checks](https://github.com/Vishnushajip/flowpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Vishnushajip/flowpilot/actions/workflows/ci.yml)
 
-FlowPilot visits a public website on a schedule, scores the homepage and up to five linked pages, and stores each report. Paid test plans add AI recommendations based on the report. Open **Sample report** on the homepage to explore a saved GitHub audit without signing up.
+FlowPilot visits a public website on a schedule, scores the homepage and up to five linked pages, and stores each report. Paid plans add AI recommendations based on the report. Open **Sample report** on the homepage to explore a saved GitHub audit without signing up.
 
 ## Run locally
 
@@ -36,13 +36,13 @@ Open [FlowPilot](http://localhost:3000). Sign up, or use the locally generated a
 
 ## Plans
 
-| Plan | 30-day test price | Sites | Fastest interval | AI |
+| Plan | 30-day price | Sites | Fastest interval | AI |
 | --- | --- | --- | --- | --- |
 | Free | ₹0 | 1 | Daily | No |
 | Pro | ₹499 | 10 | Hourly | Yes |
 | Business | ₹1,499 | Unlimited | 15 minutes | Yes, priority queue |
 
-A successful test payment starts a 30-day term. Renewal is manual. Cancellation takes effect immediately. The billing page shows previous orders, current limits and expiry. The administrator can initiate full test refunds.
+A confirmed payment starts a 30-day term. Renewal is manual. Cancellation takes effect immediately. The billing page shows previous orders, current limits and expiry. The administrator can initiate full refunds.
 
 ## Configure integrations
 
@@ -52,12 +52,14 @@ The free audit path works without external credentials. The API reports missing 
 | --- | --- | --- |
 | `backend/.env` | `APP_URL`, `PORT`, `MONGODB_URI`, `DATABASE_URL` | Website origin, local listener and pooled database connections |
 | `backend/.env` | `JWE_ENCRYPTION_KEY`, `PROXY_SECRET`, `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS` | 64 hex characters for JWE, independent proxy secret, access and refresh lifetimes |
-| `backend/.env` | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Test keys and an independently configured webhook secret |
-| `backend/.env` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD`, `SMTP_FROM_EMAIL` | Gmail SMTP with STARTTLS on port 587. Use a Gmail app password and permitted sender |
+| `backend/.env` | `RAZORPAY_MODE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Use test keys locally. Live mode requires HTTPS, matching live keys and a separate webhook secret |
+| `backend/.env` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL` | Gmail SMTP with STARTTLS on port 587. Use a Gmail app password and permitted sender |
 | `backend/.env` | `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY` | OpenAI-compatible base URL, model and key. Defaults to the OpenRouter free router |
 | `backend/.env` | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional shared rate limits, immutable report cache and scheduler gate |
-| `backend/.env` | `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `WORKER_URL` | External scheduling. The token is only needed when registering the schedule |
+| `backend/.env` | `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `WORKER_URL` | External scheduling. The token is only needed when registering the schedule |
 | `frontend/.env` | `BACKEND_INTERNAL_URL`, `PROXY_SECRET`, `NEXT_PUBLIC_GITHUB_URL` | Server-side proxy target, matching proxy secret and public repository link |
+
+The [production website](https://flowpilot-vs.vercel.app) is configured for live Razorpay payments. Use a separate database and test keys for any checkout walkthrough. Never pay to test the production deployment.
 
 For the test gateway, enable automatic capture and configure the webhook as described in [deployment](docs/deployment.md). Choose **Billing → Switch to Pro → Continue to checkout**. Use the [Razorpay sandbox flow](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) and its mock bank success or failure page. Never enter real payment credentials. A failed or unconfirmed payment cannot unlock a plan.
 

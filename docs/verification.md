@@ -8,7 +8,7 @@ Playwright covers a phone-width public report, keyboard expansion, offline recov
 
 A local live crawl sampled six pages each on GitHub, Vercel and Mozilla. A blocked robots request on npm was handled as a failure. The homepage uses a snapshot from the GitHub crawl. Timing and score vary across runs. From the backend directory, `npx tsx scripts/sample.ts` writes fresh public crawl results under the ignored root `tmp` directory. Review results before updating the public sample.
 
-The Razorpay test API authenticated, created an order and loaded hosted Checkout in Test Mode. Captured, failed and refunded events are also exercised through signed integration fixtures. A full provider-side checkout, refund and live webhook delivery still need staging validation. Gmail, live model output, managed Redis and signed QStash delivery require credentials. There has been no deployment, load test or independent security review.
+The Razorpay test API authenticated, created an order and loaded hosted Checkout in Test Mode. Captured, failed and refunded events are also exercised through signed integration fixtures. A full provider-side checkout, refund and live webhook delivery still need staging validation. The deployment checks include SMTP authentication, Redis read/write operations and structured Groq output for GitHub and Mozilla reports. Test paid flows only in an isolated staging environment. A load test and independent security review are still outstanding.
 
 ## Suggested two-to-four minute walkthrough
 
