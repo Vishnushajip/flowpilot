@@ -88,6 +88,7 @@ export function AppState({
       {login ? (
         <AppButton href="/login">Sign in</AppButton>
       ) : (
+        !wait &&
         retry && (
           <AppButton variant="outline" onClick={retry}>
             Try again
