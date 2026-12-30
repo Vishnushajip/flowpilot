@@ -1,0 +1,20 @@
+# Requirements Traceability Matrix — FlowPilot
+
+Derived from the **Edgelink Technology Pvt. Ltd. — Full Stack Developer (MERN) Technical Assessment** PDF.
+
+| PDF Section | Requirement | Implementation | Verification / Test Cases | Status |
+| --- | --- | --- | --- | --- |
+| **§3.1 Auth** | Email + password sign-up & login, hashed passwords (never plaintext) | Argon2id hashing in `backend/src/modules/auth/routes.ts` | `TC-04`, `TC-05`, `TC-06`, `integration.test.ts` | **VERIFIED** |
+| **§3.1 Auth** | Access + refresh token rotation; revocable on logout | 5-part encrypted JWE cookies (`jose`, AES-256-GCM), SHA-256 hashed `Session` in MongoDB, atomic rotation, replay & logout revocation, 24h admin TTL, all-device admin logout | `TC-11`, `TC-15`, `integration.test.ts`, 24h/all-device test | **VERIFIED** |
+| **§3.1 Auth** | Forgot-password with time-limited, single-use token | `Challenge` collection (hashed random token, 30-min TTL, consumed transactionally) + Gmail SMTP (`smtp.gmail.com:587`) | `integration.test.ts` (single-use + reset revokes sessions), `SMTP VERIFY: OK` | **VERIFIED** (inbox check `BLK-02`) |
+| **§3.1 Auth** | Roles (`user`, `admin`); admin lists users & disables accounts | `authorize` + `admin` RBAC middleware; protected `/admin` + `/admin/login`; KPIs, filters, plan management, force logout, disable/enable, audit logs | `TC-14`, `TC-16`, `qa-admin-direct.mjs` (`9/9` PASS) | **VERIFIED** |
+| **§3.2 Billing** | Plans: Free (1/Daily/No AI), Pro (10/Hourly/AI), Business (Unlimited/15m/AI+Priority) | `backend/src/core/plans.ts`, server-side enforcement in `sites/service.ts` | `integration.test.ts`, live API QA (`403` on hourly/2nd site) | **VERIFIED** |
+| **§3.2 Billing** | Gateway checkout, webhook sync & signature verification | Razorpay Orders + raw-body HMAC-SHA256 verification + MongoDB transactions (`Payment`, `Subscription`, `BillingEvent`) | `integration.test.ts` (captured, dup, failed, refund, invalid sig) | **VERIFIED** (hosted bank UI `BLK-01`) |
+| **§3.2 Billing** | Sane downgrade behavior (e.g., 40 sites → Free) | `applyLimits()` keeps oldest 1 (Free) or 10 (Pro) eligible, pauses surplus, slows schedules | `integration.test.ts` (40 sites → Free) | **VERIFIED** |
+| **§3.3 Audit** | Real live public URL validation, reject non-existent/private IPs | `publicUrl()` + `resolvePublic()` + IP pinning + redirect re-check in `backend/src/modules/audit/http.ts` | Live API QA (`localhost`, `127.0.0.1`, `ftp://`, invalid domain → `422`), `TC-07` | **VERIFIED** |
+| **§3.3 Audit** | Crawl homepage + up to 5 internal pages, respect `robots.txt`, timeouts, User-Agent | `crawler()` + `parse5` iterative stack parser in `extract.ts` | Live crawl: `example.com` (`55/100`), `iana.org/domains/reserved` (`74/100`, 5 pages, 5 links) | **VERIFIED** |
+| **§3.3 Audit** | Structured JSON report (category scores, 0–100 overall, issues), safe failures | `report.ts` persisted in MongoDB `Run` | Live audits + `httpstat.us/500` failed safely | **VERIFIED** |
+| **§3.4 Jobs** | Scheduled background jobs, idempotency, retry w/ backoff, run history | Lease-based MongoDB `Job` queue (`worker.ts`), derived run ID, 30/60/120s backoff, local `node-cron` + live Upstash QStash (`flowpilot-tick`) | `integration.test.ts`, live QStash `DELIVERED` `200` | **VERIFIED** |
+| **§3.5 AI** | AI analyzes structured report JSON (not raw HTML), plan-gated | `backend/src/integrations/ai.ts` (Groq `openai/gpt-oss-120b` strict JSON schema, `adviceSchema` validation) | `services.test.ts` + live Groq test (5 validated items, 834 tokens) | **VERIFIED** |
+| **§3.6 Dashboard** | Auth, billing, websites, detail, admin; loading/empty/error; responsive; optimistic UI | Next.js App Router + Tailwind + `core/` reusable components + Remotion kite loader + Horizon Whip-Cut splash + Circle Avatar side sheet | `TC-01`–`TC-16` (`16/16` PASS, 11/11 viewports clean) | **VERIFIED** |
+| **§4 Deliverables** | `README.md`, `DECISIONS.md`, `SECURITY.md`, `deploy.md`, GitHub Actions CI | All present, accurate, updated for 100% MongoDB & separate `production` branch | `.github/workflows/ci.yml` runs on `main` & `production` | **VERIFIED** |
