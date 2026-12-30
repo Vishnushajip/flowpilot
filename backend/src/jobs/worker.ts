@@ -1,3 +1,4 @@
+import {env} from '../config/env.js'
 import {Job,Run,Site,User,Session,transaction,redis} from '../database/store.js'
 import {effective,plans} from '../core/plans.js'
 import {enqueue,mail} from '../queues/enqueue.js'
@@ -54,7 +55,7 @@ async function execute(job:Task){
  if(!saved.modifiedCount)return
  await Site.updateOne({_id:run.site,url:run.url},{lastRun:new Date(),lastScore:report.score,lastStatus:"completed"})
  if(paid)await enqueue('ai',job.ref,job.priority)
- if(owner.verified)await mail('report:'+job.ref,{to:owner.email,subject:'Your website audit is ready',body:'Your latest health score is '+report.score+'/100. Review '+report.issues.length+' findings in FlowPilot.',link:undefined})
+ if(owner.verified)await mail('report:'+job.ref,{to:owner.email,subject:'Your website audit is ready',body:'Your latest health score is '+report.score+'/100. Review '+report.issues.length+' findings in FlowPilot.',link:env.APP_URL+'/websites/'+run.site})
  })
 }
 export async function work(){
@@ -84,7 +85,7 @@ export async function work(){
 }
 export async function tick(){
  const start=Date.now()
- if(!redis||await redis.set('flowpilot:schedule',1,{nx:true,ex:10}))await schedule()
+ if(!redis||await redis.set('flowpilot:schedule',1,{nx:true,ex:10}).catch(()=>true))await schedule()
  const batch=async()=>{for(let i=0;i<6&&Date.now()-start<32000;i++)if(!await work())break}
  await Promise.all([batch(),batch(),batch()])
 }

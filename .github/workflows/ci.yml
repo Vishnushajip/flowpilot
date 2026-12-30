@@ -1,0 +1,53 @@
+name: FlowPilot checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+            backend/package-lock.json
+      - name: Install and create temporary credentials
+        run: |
+          npm ci
+          npm --prefix backend ci
+          npm --prefix frontend ci
+          npm run setup
+      - name: Lint and build
+        run: |
+          npm --prefix backend run lint
+          npm --prefix backend run build
+          npm --prefix backend run check
+          npm --prefix frontend run lint
+          npm --prefix frontend run check
+          npm --prefix frontend run build
+      - name: Start isolated database services
+        run: |
+          node scripts/databases.mjs > "$RUNNER_TEMP/db.log" 2>&1 &
+          for i in {1..120}; do
+            if grep -q 'PostgreSQL ready' "$RUNNER_TEMP/db.log"; then exit 0; fi
+            sleep 2
+          done
+          tail -30 "$RUNNER_TEMP/db.log"
+          exit 1
+      - name: API integration
+        run: |
+          npm --prefix backend run migrate
+          npm --prefix backend test
+      - name: Browser journeys
+        run: |
+          npm --prefix backend start > "$RUNNER_TEMP/backend.log" 2>&1 &
+          npm --prefix frontend start > "$RUNNER_TEMP/web.log" 2>&1 &
+          cd frontend
+          npx playwright install --with-deps chromium
+          curl -fsS --retry 10 --retry-connrefused http://localhost:3000 > /dev/null
+          npm test

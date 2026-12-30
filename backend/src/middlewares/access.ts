@@ -25,7 +25,7 @@ export async function limit(bucket:string,max:number,seconds=60){
  if(redis){
  const p=redis.pipeline();p.incr(id);p.expire(id,seconds+2);count=Number((await p.exec())[0])
  }else{
- const row=await Counter.findByIdAndUpdate(id,{$inc:{count:1},$setOnInsert:{expires:new Date(Date.now()+seconds*1000)}},{upsert:true,new:true})
+ const row=await Counter.findByIdAndUpdate(id,{$inc:{count:1},$setOnInsert:{expires:new Date(Date.now()+seconds*1000)}},{upsert:true,returnDocument:'after'})
  count=row.count
  }
  if(count>max)throw new Fault(429,"Too many requests. Try again later.","LIMIT")

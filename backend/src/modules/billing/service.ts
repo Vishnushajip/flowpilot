@@ -49,8 +49,9 @@ export async function cancel(owner:string,expired=false){
 export async function syncPayment(p:z.infer<typeof payment>,eventId:string){
  const row=await sql.payment.findUnique({where:{orderId:p.order_id}})
  if(!row)return
- if(row.amount!==p.amount||row.currency!==p.currency||row.paymentId&&row.paymentId!==p.id)throw new Fault(409,'Payment does not match the original order')
+ if(row.amount!==p.amount||row.currency!==p.currency)throw new Fault(409,'Payment does not match the original order')
  const failed=p.status==='failed',refunded=p.amount_refunded===p.amount
+ if(row.paymentId&&row.paymentId!==p.id){if(failed)return;throw new Fault(409,'Payment identifier mismatch')}
  if(!failed&&!refunded&&p.status!=='captured')return
  try{
  await sql.$transaction(async tx=>{
@@ -71,7 +72,7 @@ export async function syncPayment(p:z.infer<typeof payment>,eventId:string){
  if(!(e instanceof DB.PrismaClientKnownRequestError&&e.code==='P2002'&&await sql.event.findUnique({where:{id:eventId}})))throw e
  }
  await project(row.owner)
- if(failed){
+ if(failed&&await sql.payment.findFirst({where:{id:row.id,status:'FAILED'}})){
  const u=await User.findById(row.owner)
  if(u)await mail('failed:'+p.id,{to:u.email,subject:'Payment failed',body:'Razorpay could not complete your test payment. Review your billing history before retrying.'})
  }

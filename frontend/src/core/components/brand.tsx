@@ -6,4 +6,4 @@ export function Plane({className=""}:{className?:string}){
  <path d="m20 30 33-28-19 43Z" fill="var(--brand)"/>
  </svg>
 }
-export function Brand(){return <Link href="/" className="brand"><Plane/>FlowPilot</Link>}
+export function Brand({decorative=false}:{decorative?:boolean}){const mark=<><Plane/>FlowPilot</>;return decorative?<span className="brand">{mark}</span>:<Link href="/" className="brand">{mark}</Link>}
