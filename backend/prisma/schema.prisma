@@ -1,0 +1,50 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+enum Status {
+  CREATED
+  PENDING
+  FAILED
+  PAID
+  REFUNDING
+  REFUNDED
+  VOID
+}
+model Payment {
+ id String @id @default(uuid())
+ owner String
+ plan String
+ amount Int
+ currency String @default("INR")
+ status Status @default(CREATED)
+ orderId String? @unique
+ paymentId String? @unique
+ refundId String? @unique
+ activeKey String? @unique
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ checkedAt DateTime?
+ @@index([owner,createdAt])
+ @@index([status,checkedAt])
+}
+model Subscription {
+ owner String @id
+ plan String
+ payment String?
+ until DateTime?
+ revision Int @default(1)
+ synced Boolean @default(false)
+ @@index([synced])
+ @@index([until])
+}
+model Event {
+ id String @id
+ kind String
+ reference String
+ received DateTime @default(now())
+ @@index([reference])
+}
