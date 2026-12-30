@@ -43,7 +43,7 @@ jobs:
           npm --prefix backend run check
           npm --prefix backend run build
           npm --prefix frontend run lint
-          npm --prefix frontend exec next typegen
+          (cd frontend && npx next typegen)
           npm --prefix frontend run check
           npm --prefix frontend run build
 
@@ -64,7 +64,8 @@ jobs:
         run: |
           npm --prefix backend start > "$RUNNER_TEMP/backend.log" 2>&1 &
           npm --prefix frontend start > "$RUNNER_TEMP/web.log" 2>&1 &
-          npx --prefix frontend playwright install --with-deps chromium
+          cd frontend
+          npx playwright install --with-deps chromium
           curl -fsS --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:5000/health/ready > /dev/null
           curl -fsS --retry 20 --retry-delay 2 --retry-connrefused http://localhost:3000 > /dev/null
-          npm --prefix frontend test
+          npm test
