@@ -27,20 +27,23 @@ npx vercel login
 Then run from the repository root:
 
 ```sh
-# Deploy both backend and frontend separately to Vercel Production
+# Trigger GitHub Actions CI + Vercel Production deploy (promotes main -> production)
 npm run deploy
 
-# Deploy only backend
+# Direct Vercel CLI deploy for both backend and frontend
+npm run deploy -- --cli
+
+# Deploy only backend (Vercel CLI)
 npm run deploy -- --backend
 
-# Deploy only frontend
+# Deploy only frontend (Vercel CLI)
 npm run deploy -- --frontend
 
-# Deploy preview builds instead of production
+# Deploy preview builds instead of production (Vercel CLI)
 npm run deploy -- --preview
 ```
 
-> Under the hood, `npm run deploy` runs `scripts/deploy.mjs`, which executes `npx vercel --prod --yes` independently in `backend/` and then `frontend/`.
+> Under the hood, `npm run deploy` runs `scripts/deploy.mjs`, which promotes `main` → `production` and pushes to `origin/production` (triggering GitHub Actions CI and Vercel's GitHub-linked deployments for both `flowpilot-api-vs` and `flowpilot-vs`). Passing `--cli`, `--backend`, `--frontend`, or `--preview` invokes `npx vercel` directly from the repo root using each folder's `.vercel/project.json`.
 
 ## Promote `main` to `production`
 
