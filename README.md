@@ -88,6 +88,16 @@ npm test
 
 Set `LIVE_AUDITS=1` before the browser suite to include a public GitHub crawl, search, edit, pause and delete journey. The other browser tests use local services. The rollback test intercepts a single create request. API tests use temporary local MongoDB databases and isolated test payments, signed fixtures and an HTTP test provider. Keep external services disconnected in CI. The workflow has no deployment step.
 
+## Deploy to Vercel
+
+FlowPilot deploys `backend` and `frontend` as separate Vercel projects and maintains a dedicated `production` branch. Run:
+
+```sh
+npm run deploy
+```
+
+See [deploy.md](deploy.md) for full branch promotion, single-app deploy flags (`--backend`, `--frontend`, `--preview`), CI/CD workflow, and post-deploy checks.
+
 ## Engineering notes
 
 - [Decisions, scoring and trade-offs](DECISIONS.md)

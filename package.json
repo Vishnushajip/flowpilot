@@ -6,6 +6,7 @@
     "setup": "node scripts/setup.mjs",
     "db": "node scripts/databases.mjs",
     "dev": "concurrently -k \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "deploy": "node scripts/deploy.mjs",
     "format": "prettier --write backend/src backend/tests frontend/src scripts docs"
   },
   "devDependencies": {

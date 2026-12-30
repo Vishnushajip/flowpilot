@@ -1,0 +1,71 @@
+# Deploying FlowPilot
+
+FlowPilot uses two separate Vercel projects — **`backend`** (Express API) and **`frontend`** (Next.js App Router) — plus a separate **`production`** Git branch.
+
+## Branches
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | Active development, CI verification, and preview checks |
+| `production` | Production releases (pushed from verified `main`) |
+
+## One-Command Deploy (Backend + Frontend Separately)
+
+Make sure you have authenticated with Vercel once:
+
+```sh
+npx vercel login
+```
+
+Then run from the repository root:
+
+```sh
+# Deploy both backend and frontend separately to Vercel Production
+npm run deploy
+
+# Deploy only backend
+npm run deploy -- --backend
+
+# Deploy only frontend
+npm run deploy -- --frontend
+
+# Deploy preview builds instead of production
+npm run deploy -- --preview
+```
+
+> Under the hood, `npm run deploy` runs `scripts/deploy.mjs`, which executes `npx vercel --prod --yes` independently in `backend/` and then `frontend/`.
+
+## Promote `main` to `production`
+
+```sh
+git checkout production
+git merge --ff-only main
+git push origin production
+git checkout main
+```
+
+## CI/CD Workflow
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs automatically on pushes and pull requests to `main` and `production`:
+
+1. Installs root, `backend`, and `frontend` dependencies.
+2. Runs lint, TypeScript checks, and production builds for both apps.
+3. Starts an isolated local MongoDB replica set.
+4. Runs the full backend test suite (`integration.test.ts`, `redis.test.ts`, `services.test.ts`).
+5. Runs Playwright browser journey tests against the built apps.
+
+## Post-Deploy Checks
+
+```sh
+curl -fsS https://flowpilot-api-vs.vercel.app/health
+curl -fsS https://flowpilot-api-vs.vercel.app/health/ready
+curl -i  https://flowpilot-vs.vercel.app/api/auth/me   # expect HTTP 401 when signed out
+```
+
+To register or refresh the QStash 3-minute worker schedule after changing `WORKER_URL`:
+
+```sh
+npm --prefix backend run schedule
+```
+
+See [docs/deployment.md](docs/deployment.md) for Vercel environment variable setup and [README.md](README.md) for local development.

@@ -1,5 +1,10 @@
 name: FlowPilot checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main, production]
+  pull_request:
+    branches: [main, production]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
