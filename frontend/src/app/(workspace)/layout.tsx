@@ -14,6 +14,7 @@ import {
 } from '@/core/components/controls'
 import { AppState } from '@/core/components/feedback'
 import { AppLoader } from '@/core/components/loader'
+import { AppTooltip } from '@/core/components/tooltip'
 import { useMe } from '@/core/hooks/data'
 import { api } from '@/core/services/api'
 import { toast } from '@/stores/ui'
@@ -99,20 +100,24 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <div className="row">
-            <AppBadge>{user.plan}</AppBadge>
-            <button
-              type="button"
-              aria-label="Open account menu"
-              onClick={() => setDrawerOpen(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition-transform hover:scale-105 active:scale-95"
-              style={{
-                background: 'var(--brand)',
-                color: 'var(--paper)',
-                border: '2px solid var(--lavender)',
-              }}
-            >
-              {initials(user.name, user.email)}
-            </button>
+            <AppTooltip content={'Current plan: ' + user.plan} side="bottom">
+              <AppBadge>{user.plan}</AppBadge>
+            </AppTooltip>
+            <AppTooltip content="Account & logout" side="bottom">
+              <button
+                type="button"
+                aria-label="Open account menu"
+                onClick={() => setDrawerOpen(true)}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition-transform hover:scale-105 active:scale-95"
+                style={{
+                  background: 'var(--brand)',
+                  color: 'var(--paper)',
+                  border: '2px solid var(--lavender)',
+                }}
+              >
+                {initials(user.name, user.email)}
+              </button>
+            </AppTooltip>
           </div>
         </header>
       </div>

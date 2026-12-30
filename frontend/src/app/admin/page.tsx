@@ -30,6 +30,7 @@ import {
 } from '@/core/components/controls'
 import { AppState } from '@/core/components/feedback'
 import { Brand } from '@/core/components/brand'
+import { AppTooltip } from '@/core/components/tooltip'
 import { useData, useSearch, useOptimistic, useMe } from '@/core/hooks/data'
 import { api } from '@/core/services/api'
 import { toast } from '@/stores/ui'
@@ -294,17 +295,21 @@ export default function Admin() {
             {me.data?.email}
           </span>
         </div>
-        <AppButton variant="outline" className="w-full" onClick={() => invalidateAll()}>
-          <RefreshCw /> Refresh
-        </AppButton>
-        <AppButton
-          variant="danger"
-          className="w-full"
-          busy={selfLogout.isPending}
-          onClick={() => selfLogout.mutate()}
-        >
-          <LogOut /> Logout
-        </AppButton>
+        <AppTooltip content="Reload admin dashboard data" side="right" className="w-full">
+          <AppButton variant="outline" className="w-full" onClick={() => invalidateAll()}>
+            <RefreshCw /> Refresh
+          </AppButton>
+        </AppTooltip>
+        <AppTooltip content="Sign out from every device" side="right" className="w-full">
+          <AppButton
+            variant="danger"
+            className="w-full"
+            busy={selfLogout.isPending}
+            onClick={() => selfLogout.mutate()}
+          >
+            <LogOut /> Logout
+          </AppButton>
+        </AppTooltip>
       </div>
     </div>
   )

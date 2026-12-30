@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useId, useState, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Eye, EyeOff, ChevronDown, Search, X, ArrowLeft, ArrowRight } from 'lucide-react'
 import { AppLoader } from './loader'
+import { AppTooltip } from './tooltip'
 type ButtonProps = ComponentProps<'button'> & {
   variant?: 'primary' | 'quiet' | 'outline' | 'danger' | 'plain'
   busy?: boolean
@@ -41,13 +42,14 @@ export function AppButton({
 }
 export function AppIconButton({ label, ...props }: ButtonProps & { label: string }) {
   return (
-    <AppButton
-      variant="quiet"
-      {...props}
-      aria-label={label}
-      title={label}
-      className={'icon ' + (props.className || '')}
-    />
+    <AppTooltip content={label}>
+      <AppButton
+        variant="quiet"
+        {...props}
+        aria-label={label}
+        className={'icon ' + (props.className || '')}
+      />
+    </AppTooltip>
   )
 }
 type Field = ComponentProps<'input'> & {
@@ -169,16 +171,18 @@ export function AppSwitch({
   disabled?: boolean
 }) {
   return (
-    <AppButton
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      className="toggle"
-      onClick={change}
-    >
-      <span />
-    </AppButton>
+    <AppTooltip content={label}>
+      <AppButton
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        className="toggle"
+        onClick={change}
+      >
+        <span />
+      </AppButton>
+    </AppTooltip>
   )
 }
 export function AppCard({ className = '', ...rest }: ComponentProps<'section'>) {
