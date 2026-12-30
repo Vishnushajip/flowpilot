@@ -142,6 +142,13 @@ test('schedule enforcement, idempotent run creation and downgrade from 40 sites'
   await transaction(() => applyLimits(owner, 'Free'))
   assert.equal(await Site.countDocuments({ owner, restricted: false }), 1)
   assert.equal(await Site.countDocuments({ owner, minutes: 1440 }), 40)
+  await agent
+    .delete('/v1/sites/' + site.id)
+    .set(headers)
+    .expect(200)
+  assert.equal(await Site.countDocuments({ owner }), 39)
+  assert.equal(await Run.countDocuments({ site: site.id }), 0)
+  assert.equal(await Site.countDocuments({ owner, restricted: false }), 1)
 })
 test('signed test webhooks validate amount and order, tolerate duplicates and delayed failures', async () => {
   const orderId = 'order_' + randomBytes(8).toString('hex')

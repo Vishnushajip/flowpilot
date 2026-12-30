@@ -28,7 +28,7 @@ export default function Sites() {
   const update = useOptimistic<List<Site>, Edit>(
     ['sites', path],
     ({ id, data }) =>
-      api('sites' + (id ? '/' + id : ''), !id ? 'POST' : data ? 'PATCH' : 'DELETE', data),
+      api('sites' + (id ? '/' + id : ''), !id ? 'POST' : data ? 'PATCH' : 'DELETE', data ?? undefined),
     ({ items, total }, { id, data }) => {
       if (!data) return { items: items.filter((i) => i._id !== id), total: total - 1 }
       if (!id)

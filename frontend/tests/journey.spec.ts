@@ -90,6 +90,11 @@ test('live creation, scheduled run, report, search, toggle and removal', async (
   await page.getByLabel('Edit website').click()
   await page.getByRole('button', { name: 'Save changes' }).click()
   await page.getByLabel('Delete website').click()
+  const deletion = page.waitForResponse(
+    (response) => response.request().method() === 'DELETE' && response.url().includes('/api/sites/'),
+  )
   await page.getByRole('dialog').getByRole('button', { name: 'Delete website' }).click()
+  expect((await deletion).status()).toBe(200)
+  await page.reload()
   await expect(page.getByRole('heading', { name: 'Add your first website' })).toBeVisible()
 })
