@@ -1,2 +1,4 @@
 import AuthForm from '@/features/auth/form'
-export default function Page(){return <AuthForm mode="reset"/>}
+export default function Page() {
+  return <AuthForm mode="reset" />
+}

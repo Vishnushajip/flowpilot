@@ -1,15 +1,36 @@
-import "dotenv/config"
-import {z} from 'zod'
-export const production=process.env.NODE_ENV==="production"
-export const env=z.object({
-PORT:z.coerce.number().default(5000),APP_URL:z.url().transform(v=>new URL(v).origin),
-MONGODB_URI:z.string().regex(/^mongodb(\+srv)?:\/\//),DATABASE_URL:z.string().regex(/^postgres(ql)?:\/\//),
-JWE_ENCRYPTION_KEY:z.string().regex(/^[0-9a-f]{64}$/i),PROXY_SECRET:z.string().min(32),
-JWT_ACCESS_MINUTES:z.coerce.number().int().min(1).max(30).default(15),JWT_REFRESH_DAYS:z.coerce.number().int().min(1).max(30).default(7),
-RAZORPAY_KEY_ID:z.string().regex(/^rzp_test_/).or(z.literal("")).optional(),RAZORPAY_KEY_SECRET:z.string().optional(),RAZORPAY_WEBHOOK_SECRET:z.string().optional(),
-UPSTASH_REDIS_REST_URL:z.string().optional(),UPSTASH_REDIS_REST_TOKEN:z.string().optional(),
-QSTASH_CURRENT_SIGNING_KEY:z.string().optional(),QSTASH_NEXT_SIGNING_KEY:z.string().optional(),WORKER_URL:z.string().optional(),
-SMTP_HOST:z.string().default('smtp.gmail.com'),SMTP_PORT:z.coerce.number().default(587),SMTP_USER:z.string().optional(),SMTP_APP_PASSWORD:z.string().optional(),SMTP_FROM_EMAIL:z.string().optional(),
-AI_PROVIDER:z.url().default('https://openrouter.ai/api/v1'),AI_MODEL:z.string().default("openrouter/free"),AI_API_KEY:z.string().optional()
-}).parse(process.env)
-if(production&&!env.APP_URL.startsWith('https://'))throw Error("APP_URL must use HTTPS")
+import 'dotenv/config'
+import { z } from 'zod'
+export const production = process.env.NODE_ENV === 'production'
+export const env = z
+  .object({
+    PORT: z.coerce.number().default(5000),
+    APP_URL: z.url().transform((v) => new URL(v).origin),
+    MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
+    DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//),
+    JWE_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
+    PROXY_SECRET: z.string().min(32),
+    JWT_ACCESS_MINUTES: z.coerce.number().int().min(1).max(30).default(15),
+    JWT_REFRESH_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    RAZORPAY_KEY_ID: z
+      .string()
+      .regex(/^rzp_test_/)
+      .or(z.literal(''))
+      .optional(),
+    RAZORPAY_KEY_SECRET: z.string().optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+    UPSTASH_REDIS_REST_URL: z.string().optional(),
+    UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
+    QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
+    QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
+    WORKER_URL: z.string().optional(),
+    SMTP_HOST: z.string().default('smtp.gmail.com'),
+    SMTP_PORT: z.coerce.number().default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_APP_PASSWORD: z.string().optional(),
+    SMTP_FROM_EMAIL: z.string().optional(),
+    AI_PROVIDER: z.url().default('https://openrouter.ai/api/v1'),
+    AI_MODEL: z.string().default('openrouter/free'),
+    AI_API_KEY: z.string().optional(),
+  })
+  .parse(process.env)
+if (production && !env.APP_URL.startsWith('https://')) throw Error('APP_URL must use HTTPS')

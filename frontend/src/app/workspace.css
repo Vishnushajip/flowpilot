@@ -1,29 +1,122 @@
-.auth{width:min(440px,100%);padding:clamp(23px,4vw,36px);box-shadow:var(--float)}
-.auth h1{font-size:29px;margin:28px 0 8px}
-.auth form{margin-top:24px}
-.auth a:not(.brand){color:var(--brand);font-weight:600}
-.workspace{background:var(--paper);border-bottom:1px solid var(--line)}
-.workspace header{max-width:1200px;margin:auto;min-height:80px;padding:14px 24px}
-.workspace nav{gap:4px}
-.workspace .selected{background:var(--lavender);color:var(--brand)}
-.enter{animation:enter .23s ease-out both}
-@keyframes enter{from{opacity:0;transform:translateY(4px)}}
-.site-logo{display:grid;place-items:center;height:46px;width:46px;flex-shrink:0;border-radius:14px;background:var(--lavender);color:var(--brand);font-weight:700;font-size:18px}
-.site-link{display:inline;font-weight:650;font-size:17px;overflow-wrap:anywhere}
-.site-link svg{display:inline;margin-left:5px;color:var(--brand)}
-.site p{gap:6px}
-.site p svg{width:14px}
-.site>div:last-child{gap:8px}
-.site .badge{text-transform:capitalize}
-.content .field{max-width:340px;width:100%}
-.content .input{background:var(--paper)}
-.line .grow{min-width:0}
-.line{flex-wrap:wrap}
-.line>div.grow,.line>p.grow{flex-basis:160px}
-@media(max-width:860px){
-.workspace nav{order:3;flex-basis:100%;justify-content:center}
-.workspace header{padding:12px 14px}
-.workspace nav .btn{padding:0 8px;gap:6px}
+.auth {
+  width: min(440px, 100%);
+  padding: clamp(23px, 4vw, 36px);
+  box-shadow: var(--float);
 }
-@media(max-width:490px){.workspace nav .btn{flex-direction:column;flex:1;gap:2px;font-size:12px;padding:6px}}
-@media(prefers-reduced-motion:reduce){.enter{animation:none}}
+.auth h1 {
+  font-size: 29px;
+  margin: 28px 0 8px;
+}
+.auth form {
+  margin-top: 24px;
+}
+.auth a:not(.brand) {
+  color: var(--brand);
+  font-weight: 600;
+}
+.workspace {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.workspace header {
+  max-width: 1200px;
+  margin: auto;
+  min-height: 80px;
+  padding: 14px 24px;
+}
+.workspace nav {
+  gap: 4px;
+}
+.workspace .selected {
+  background: var(--lavender);
+  color: var(--brand);
+}
+.enter {
+  animation: enter 0.23s ease-out both;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.site-logo {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  width: 46px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: var(--lavender);
+  color: var(--brand);
+  font-weight: 700;
+  font-size: 18px;
+}
+.site-link {
+  display: inline;
+  font-weight: 650;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.site-link svg {
+  display: inline;
+  margin-left: 5px;
+  color: var(--brand);
+}
+.site p {
+  gap: 6px;
+}
+.site p svg {
+  width: 14px;
+}
+.site > div:last-child {
+  gap: 8px;
+}
+.site .badge {
+  text-transform: capitalize;
+}
+.content .field {
+  max-width: 340px;
+  width: 100%;
+}
+.content .input {
+  background: var(--paper);
+}
+.line .grow {
+  min-width: 0;
+}
+.line {
+  flex-wrap: wrap;
+}
+.line > div.grow,
+.line > p.grow {
+  flex-basis: 160px;
+}
+@media (max-width: 860px) {
+  .workspace nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .workspace header {
+    padding: 12px 14px;
+  }
+  .workspace nav .btn {
+    padding: 0 8px;
+    gap: 6px;
+  }
+}
+@media (max-width: 490px) {
+  .workspace nav .btn {
+    flex-direction: column;
+    flex: 1;
+    gap: 2px;
+    font-size: 12px;
+    padding: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .enter {
+    animation: none;
+  }
+}
