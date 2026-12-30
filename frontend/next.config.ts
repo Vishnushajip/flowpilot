@@ -1,3 +1,4 @@
+// Next.js production configuration with security headers and same-origin API proxy.
 import type { NextConfig } from 'next'
 const config: NextConfig = {
   outputFileTracingRoot: process.cwd(),

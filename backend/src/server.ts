@@ -1,3 +1,4 @@
+// Local development entrypoint; Vercel serves the Express app via api/index.js.
 import app from './app.js'
 import { connect } from './database/store.js'
 import { env } from './config/env.js'
