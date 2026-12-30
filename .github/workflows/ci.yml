@@ -34,14 +34,13 @@ jobs:
         run: |
           node scripts/databases.mjs > "$RUNNER_TEMP/db.log" 2>&1 &
           for i in {1..120}; do
-            if grep -q 'PostgreSQL ready' "$RUNNER_TEMP/db.log"; then exit 0; fi
+            if grep -q 'MongoDB ready' "$RUNNER_TEMP/db.log"; then exit 0; fi
             sleep 2
           done
           tail -30 "$RUNNER_TEMP/db.log"
           exit 1
       - name: API integration
         run: |
-          npm --prefix backend run migrate
           npm --prefix backend test
       - name: Browser journeys
         run: |

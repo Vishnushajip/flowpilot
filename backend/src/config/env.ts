@@ -6,10 +6,6 @@ export const env = z
     PORT: z.coerce.number().default(5000),
     APP_URL: z.url().transform((v) => new URL(v).origin),
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
-    DATABASE_URL: z
-      .string()
-      .regex(/^postgres(ql)?:\/\//)
-      .optional(),
     JWE_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
     PROXY_SECRET: z.string().min(32),
     JWT_ACCESS_MINUTES: z.coerce.number().int().min(1).max(30).default(15),

@@ -33,7 +33,7 @@ function profile(user: Account) {
     plans,
     mailReady: configured,
     paymentMode: env.RAZORPAY_MODE,
-    billingReady: Boolean(env.DATABASE_URL),
+    billingReady: true,
   }
 }
 async function issue(req: Request, res: Response, user: Account, sid = opaque(), previous?: string) {

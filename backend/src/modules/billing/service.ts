@@ -1,52 +1,79 @@
 import { z } from 'zod'
-import { type Prisma, Prisma as DB } from '@prisma/client'
 import { payment, razor, refund } from '../../integrations/razorpay.js'
-import { sql, User, transaction } from '../../database/store.js'
+import { Payment, Subscription, BillingEvent, User, transaction } from '../../database/store.js'
 import { Fault } from '../../core/errors.js'
 import { plans, type Plan } from '../../core/plans.js'
 import { applyLimits } from '../sites/service.js'
 import { mail } from '../../queues/enqueue.js'
-type Tx = Prisma.TransactionClient
+
 const day = 86400000
+
 export async function checkout(owner: string, plan: 'Pro' | 'Business') {
   const amount = plans[plan].amount
-  const row = await sql.payment.upsert({
-    where: { activeKey: owner },
-    create: { owner, plan, amount, activeKey: owner },
-    update: {},
-  })
-  if (row.plan !== plan) throw new Fault(409, 'Finish or dismiss the pending order in billing first.')
+  let row = await Payment.findOne({ activeKey: owner })
+  if (!row) {
+    try {
+      row = await Payment.create({
+        _id: crypto.randomUUID(),
+        owner,
+        plan,
+        amount,
+        currency: 'INR',
+        status: 'CREATED',
+        activeKey: owner,
+      })
+    } catch (e: unknown) {
+      if ((e as { code?: number })?.code === 11000) {
+        row = await Payment.findOne({ activeKey: owner })
+      } else {
+        throw e
+      }
+    }
+  }
+  if (!row) throw new Fault(409, 'Order is already being prepared.')
+  if (row.plan !== plan)
+    throw new Fault(409, 'Finish or dismiss the pending order in billing first.')
   if (row.orderId) return row
-  const claimed = await sql.payment.updateMany({
-    where: { id: row.id, status: 'CREATED' },
-    data: { status: 'PENDING' },
-  })
-  if (!claimed.count) throw new Fault(409, 'Order is already being prepared.')
+
+  const claimed = await Payment.updateOne(
+    { _id: row._id, status: 'CREATED' },
+    { $set: { status: 'PENDING' } },
+  )
+  if (!claimed.modifiedCount) throw new Fault(409, 'Order is already being prepared.')
   try {
     const order = await razor('orders', z.object({ id: z.string().regex(/^order_\w+$/) }), {
       amount,
       currency: 'INR',
-      receipt: row.id,
+      receipt: String(row._id),
     })
-    return await sql.payment.update({ where: { id: row.id }, data: { orderId: order.id } })
+    const updated = await Payment.findOneAndUpdate(
+      { _id: row._id },
+      { $set: { orderId: order.id } },
+      { returnDocument: 'after' },
+    )
+    return updated ?? row
   } catch (e) {
-    await sql.payment.updateMany({
-      where: { id: row.id, status: 'PENDING' },
-      data: { status: 'VOID', activeKey: null },
-    })
+    await Payment.updateOne(
+      { _id: row._id, status: 'PENDING' },
+      { $set: { status: 'VOID' }, $unset: { activeKey: 1 } },
+    )
     throw e
   }
 }
-async function change(tx: Tx, owner: string, plan: Plan, payment: string | null, until: Date | null) {
-  const state = { plan, payment, until, synced: false }
-  await tx.subscription.upsert({
-    where: { owner },
-    create: { owner, ...state },
-    update: { ...state, revision: { increment: 1 } },
-  })
+
+async function change(owner: string, plan: Plan, paymentId: string | null, until: Date | null) {
+  await Subscription.findOneAndUpdate(
+    { _id: owner },
+    {
+      $set: { plan, payment: paymentId, until, synced: false },
+      $inc: { revision: 1 },
+    },
+    { upsert: true },
+  )
 }
+
 export async function project(owner: string) {
-  const state = await sql.subscription.findUnique({ where: { owner } })
+  const state = await Subscription.findById(owner)
   if (!state || state.synced) return
   const plan = z.enum(['Free', 'Pro', 'Business']).parse(state.plan)
   await transaction(async () => {
@@ -66,26 +93,37 @@ export async function project(owner: string) {
           : 'Your ' + plan + ' plan is active until ' + state.until?.toISOString().slice(0, 10) + '.',
     })
   })
-  await sql.subscription.updateMany({
-    where: { owner, revision: state.revision },
-    data: { synced: true },
-  })
+  await Subscription.updateOne(
+    { _id: owner, revision: state.revision },
+    { $set: { synced: true } },
+  )
 }
+
 export async function cancel(owner: string, expired = false) {
-  await sql.$transaction(async (tx) => {
-    const updated = await tx.subscription.updateMany({
-      where: { owner, plan: { not: 'Free' }, ...(expired ? { until: { lte: new Date() } } : {}) },
-      data: { plan: 'Free', until: null, payment: null, synced: false, revision: { increment: 1 } },
-    })
-    if (updated.count)
-      await tx.event.create({
-        data: { id: crypto.randomUUID(), kind: expired ? 'expired' : 'cancelled', reference: owner },
+  await transaction(async () => {
+    const updated = await Subscription.updateOne(
+      {
+        _id: owner,
+        plan: { $ne: 'Free' },
+        ...(expired ? { until: { $lte: new Date() } } : {}),
+      },
+      {
+        $set: { plan: 'Free', until: null, payment: null, synced: false },
+        $inc: { revision: 1 },
+      },
+    )
+    if (updated.modifiedCount)
+      await BillingEvent.create({
+        _id: crypto.randomUUID(),
+        kind: expired ? 'expired' : 'cancelled',
+        reference: owner,
       })
   })
   await project(owner)
 }
+
 export async function syncPayment(p: z.infer<typeof payment>, eventId: string) {
-  const row = await sql.payment.findUnique({ where: { orderId: p.order_id } })
+  const row = await Payment.findOne({ orderId: p.order_id })
   if (!row) return
   if (row.amount !== p.amount || row.currency !== p.currency)
     throw new Fault(409, 'Payment does not match the original order')
@@ -97,61 +135,56 @@ export async function syncPayment(p: z.infer<typeof payment>, eventId: string) {
   }
   if (!failed && !refunded && p.status !== 'captured') return
   try {
-    await sql.$transaction(
-      async (tx) => {
-        await tx.event.create({
-          data: { id: eventId, kind: refunded ? 'refunded' : p.status, reference: row.id },
-        })
-        if (refunded) {
-          const changed = await tx.payment.updateMany({
-            where: { id: row.id, status: { not: 'REFUNDED' } },
-            data: { status: 'REFUNDED', activeKey: null, paymentId: p.id },
-          })
-          if (changed.count)
-            await tx.subscription.updateMany({
-              where: { owner: row.owner, payment: row.id },
-              data: {
-                plan: 'Free',
-                payment: null,
-                until: null,
-                synced: false,
-                revision: { increment: 1 },
-              },
-            })
-        } else if (failed) {
-          await tx.payment.updateMany({
-            where: { id: row.id, status: 'PENDING' },
-            data: { status: 'FAILED', activeKey: null },
-          })
-        } else {
-          const updated = await tx.payment.updateMany({
-            where: { id: row.id, status: { in: ['PENDING', 'FAILED', 'VOID'] } },
-            data: { status: 'PAID', paymentId: p.id, activeKey: null },
-          })
-          if (!updated.count) return
-          const later = await tx.payment.findFirst({
-            where: {
-              owner: row.owner,
-              createdAt: { gt: row.createdAt },
-              status: { in: ['PAID', 'REFUNDING', 'REFUNDED'] },
+    await transaction(async () => {
+      await BillingEvent.create({
+        _id: eventId,
+        kind: refunded ? 'refunded' : p.status,
+        reference: String(row._id),
+      })
+      if (refunded) {
+        const changed = await Payment.updateOne(
+          { _id: row._id, status: { $ne: 'REFUNDED' } },
+          { $set: { status: 'REFUNDED', paymentId: p.id }, $unset: { activeKey: 1 } },
+        )
+        if (changed.modifiedCount)
+          await Subscription.updateOne(
+            { _id: row.owner, payment: String(row._id) },
+            {
+              $set: { plan: 'Free', payment: null, until: null, synced: false },
+              $inc: { revision: 1 },
             },
-          })
-          if (!later)
-            await change(tx, row.owner, row.plan as Plan, row.id, new Date(Date.now() + 30 * day))
-        }
-      },
-      { isolationLevel: 'Serializable' },
+          )
+      } else if (failed) {
+        await Payment.updateOne(
+          { _id: row._id, status: 'PENDING' },
+          { $set: { status: 'FAILED' }, $unset: { activeKey: 1 } },
+        )
+      } else {
+        const updated = await Payment.updateOne(
+          { _id: row._id, status: { $in: ['PENDING', 'FAILED', 'VOID'] } },
+          { $set: { status: 'PAID', paymentId: p.id }, $unset: { activeKey: 1 } },
+        )
+        if (!updated.modifiedCount) return
+        const later = await Payment.findOne({
+          owner: row.owner,
+          createdAt: { $gt: row.createdAt },
+          status: { $in: ['PAID', 'REFUNDING', 'REFUNDED'] },
+        })
+        if (!later)
+          await change(row.owner, row.plan as Plan, String(row._id), new Date(Date.now() + 30 * day))
+      }
+    })
+  } catch (e: unknown) {
+    if (
+      !(
+        (e as { code?: number })?.code === 11000 &&
+        (await BillingEvent.exists({ _id: eventId }))
+      )
     )
-  } catch (e) {
-    if (!(
-      e instanceof DB.PrismaClientKnownRequestError &&
-      e.code === 'P2002' &&
-      (await sql.event.findUnique({ where: { id: eventId } }))
-    ))
       throw e
   }
   await project(row.owner)
-  if (failed && (await sql.payment.findFirst({ where: { id: row.id, status: 'FAILED' } }))) {
+  if (failed && (await Payment.exists({ _id: row._id, status: 'FAILED' }))) {
     const u = await User.findById(row.owner)
     if (u)
       await mail('failed:' + p.id, {
@@ -161,20 +194,27 @@ export async function syncPayment(p: z.infer<typeof payment>, eventId: string) {
       })
   }
 }
+
 export async function processRefund(id: string) {
-  const row = await sql.payment.findUniqueOrThrow({ where: { id } })
+  const row = await Payment.findById(id).orFail()
   if (!row.paymentId || row.status !== 'REFUNDING') return
   const path = 'payments/' + row.paymentId + '/refund'
   const list = await razor(path, z.object({ items: z.array(refund) }))
   const existing = list.items.find((r) => r.amount === row.amount)
   const result = existing ?? (await razor(path, refund, { amount: row.amount, receipt: id }))
-  await sql.payment.updateMany({
-    where: { id, status: 'REFUNDING' },
-    data: { refundId: result.id, ...(result.status === 'failed' ? { status: 'PAID' } : {}) },
-  })
+  await Payment.updateOne(
+    { _id: id, status: 'REFUNDING' },
+    {
+      $set: {
+        refundId: result.id,
+        ...(result.status === 'failed' ? { status: 'PAID' } : {}),
+      },
+    },
+  )
   if (result.status === 'processed')
     await syncPayment(await razor('payments/' + row.paymentId, payment), 'refund:' + result.id)
 }
+
 export async function checkOrder(orderId: string) {
   const result = await razor(
     'orders/' + orderId + '/payments',
@@ -185,38 +225,36 @@ export async function checkOrder(orderId: string) {
     await syncPayment(p, 'check:' + p.id + ':' + p.status + ':' + p.amount_refunded)
   }
 }
+
 export async function reconcile() {
   const now = new Date()
-  for (const s of await sql.subscription.findMany({
-    where: { OR: [{ synced: false }, { until: { lte: now } }] },
-    take: 20,
-  })) {
-    if (s.until && s.until <= now) await cancel(s.owner, true)
-    else await project(s.owner)
+  for (const s of await Subscription.find({
+    $or: [{ synced: false }, { until: { $lte: now } }],
+  }).limit(20)) {
+    if (s.until && s.until <= now) await cancel(String(s._id), true)
+    else await project(String(s._id))
   }
-  const rows = await sql.payment.findMany({
-    where: {
-      status: { in: ['PENDING', 'REFUNDING', 'FAILED', 'PAID', 'VOID'] },
-      orderId: { not: null },
-      createdAt: { gt: new Date(Date.now() - 31 * day) },
-      OR: [{ checkedAt: null }, { checkedAt: { lt: new Date(Date.now() - 600000) } }],
-    },
-    orderBy: { checkedAt: { sort: 'asc', nulls: 'first' } },
-    take: 3,
+  const rows = await Payment.find({
+    status: { $in: ['PENDING', 'REFUNDING', 'FAILED', 'PAID', 'VOID'] },
+    orderId: { $ne: null },
+    createdAt: { $gt: new Date(Date.now() - 31 * day) },
+    $or: [{ checkedAt: null }, { checkedAt: { $lt: new Date(Date.now() - 600000) } }],
   })
+    .sort({ checkedAt: 1 })
+    .limit(3)
   for (const r of rows) {
-    await sql.payment.update({ where: { id: r.id }, data: { checkedAt: now } })
+    await Payment.updateOne({ _id: r._id }, { $set: { checkedAt: now } })
     if (r.status === 'REFUNDING') {
-      await processRefund(r.id)
+      await processRefund(String(r._id))
       continue
     }
-    if(r.orderId) await checkOrder(r.orderId)
+    if (r.orderId) await checkOrder(r.orderId)
   }
-  await sql.payment.updateMany({
-    where: {
-      status: { in: ['CREATED', 'PENDING'] },
-      createdAt: { lt: new Date(Date.now() - 1800000) },
+  await Payment.updateMany(
+    {
+      status: { $in: ['CREATED', 'PENDING'] },
+      createdAt: { $lt: new Date(Date.now() - 1800000) },
     },
-    data: { activeKey: null, status: 'VOID' },
-  })
+    { $set: { status: 'VOID' }, $unset: { activeKey: 1 } },
+  )
 }

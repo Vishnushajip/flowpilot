@@ -1,8 +1,6 @@
 import mongoose, { Schema, model } from 'mongoose'
-import { PrismaClient } from '@prisma/client'
 import { env } from '../config/env.js'
 
-export const sql = new PrismaClient()
 let pending: Promise<typeof mongoose> | undefined
 export async function connect() {
   if (mongoose.connection.readyState === 1) return
@@ -122,4 +120,63 @@ export const Counter = model(
 export const AuditLog = model(
   'AuditLog',
   new Schema({ actor: required, action: required, target: required, date: now }),
+)
+
+const paymentSchema = new Schema(
+  {
+    _id: required,
+    owner,
+    plan: required,
+    amount: { type: Number, required: true },
+    currency: { type: String, default: 'INR' },
+    status: {
+      type: String,
+      enum: ['CREATED', 'PENDING', 'FAILED', 'PAID', 'REFUNDING', 'REFUNDED', 'VOID'],
+      default: 'CREATED',
+    },
+    orderId: { type: String, unique: true, sparse: true },
+    paymentId: { type: String, unique: true, sparse: true },
+    refundId: { type: String, unique: true, sparse: true },
+    activeKey: { type: String, unique: true, sparse: true },
+    checkedAt: Date,
+  },
+  {
+    timestamps: true,
+    toJSON: {
+      virtuals: true,
+      versionKey: false,
+      transform: (_doc, ret: Record<string, unknown>) => {
+        ret.id = ret._id
+        delete ret._id
+        return ret
+      },
+    },
+  },
+)
+paymentSchema.index({ owner: 1, createdAt: -1 })
+paymentSchema.index({ status: 1, checkedAt: 1 })
+export const Payment = model('Payment', paymentSchema)
+
+export const Subscription = model(
+  'Subscription',
+  new Schema({
+    _id: required,
+    plan: required,
+    payment: String,
+    until: Date,
+    revision: { type: Number, default: 1 },
+    synced: { type: Boolean, default: false },
+  })
+    .index({ synced: 1 })
+    .index({ until: 1 }),
+)
+
+export const BillingEvent = model(
+  'BillingEvent',
+  new Schema({
+    _id: required,
+    kind: required,
+    reference: { ...required, index: true },
+    received: now,
+  }),
 )

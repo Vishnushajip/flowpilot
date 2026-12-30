@@ -11,7 +11,9 @@ import {
   User,
   Session,
   Site,
-  sql,
+  Payment,
+  Subscription,
+  BillingEvent,
   Challenge,
   Job,
   Run,
@@ -25,10 +27,7 @@ import { applyLimits } from '../src/modules/sites/service.js'
 import { cancel } from '../src/modules/billing/service.js'
 const name = 'flowpilot_test_' + randomBytes(6).toString('hex')
 const mongo = new URL(env.MONGODB_URI)
-if (
-  !['localhost', '127.0.0.1'].includes(mongo.hostname) ||
-  !['localhost', '127.0.0.1'].includes(new URL(env.DATABASE_URL).hostname)
-)
+if (!['localhost', '127.0.0.1'].includes(mongo.hostname))
   throw Error('Integration tests require local databases')
 mongo.pathname = '/' + name
 env.MONGODB_URI = mongo.href
@@ -43,15 +42,8 @@ before(async () => {
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()))
 })
 after(async () => {
-  if (owner) {
-    const rows = await sql.payment.findMany({ where: { owner } })
-    await sql.event.deleteMany({ where: { reference: { in: [owner, ...rows.map((r) => r.id)] } } })
-    await sql.payment.deleteMany({ where: { owner } })
-    await sql.subscription.deleteMany({ where: { owner } })
-  }
   if (mongoose.connection.name === name) await mongoose.connection.dropDatabase()
   await mongoose.disconnect()
-  await sql.$disconnect()
 })
 test('reject unsafe locations, parse headings, preserve decorative alternate text', async () => {
   for (const input of [
@@ -156,11 +148,17 @@ test('schedule enforcement, idempotent run creation and downgrade from 40 sites'
 test('signed test webhooks validate amount and order, tolerate duplicates and delayed failures', async () => {
   const orderId = 'order_' + randomBytes(8).toString('hex')
   const id = 'pay_' + randomBytes(8).toString('hex')
-  const row = await sql.payment.create({
-    data: { owner, plan: 'Pro', amount: 49900, status: 'PENDING', orderId },
+  const row = await Payment.create({
+    _id: randomUUID(),
+    owner,
+    plan: 'Pro',
+    amount: 49900,
+    status: 'PENDING',
+    orderId,
+    activeKey: owner,
   })
-  await post('billing/check').send({orderId:'order_unrelated'}).expect(404)
-  await post('billing/dismiss').send({id:randomUUID()}).expect(409)
+  await post('billing/check').send({ orderId: 'order_unrelated' }).expect(404)
+  await post('billing/dismiss').send({ id: randomUUID() }).expect(409)
   function hook(status: string, amount = 49900, valid = true, refunded = 0) {
     const body = JSON.stringify({
       event: 'payment.' + status,
@@ -180,34 +178,31 @@ test('signed test webhooks validate amount and order, tolerate duplicates and de
   await hook('captured', 49900, false).expect(400)
   await hook('captured', 100).expect(409)
   await hook('failed').expect(200)
-  assert.equal((await sql.payment.findUniqueOrThrow({ where: { id: row.id } })).status, 'FAILED')
+  assert.equal((await Payment.findById(row._id).orFail()).status, 'FAILED')
   await hook('captured').expect(200)
   await hook('captured').expect(200)
   assert.equal((await User.findById(owner))?.plan, 'Pro')
   assert.equal(await Site.countDocuments({ owner, restricted: false }), 10)
-  assert.equal(await sql.event.count({ where: { reference: row.id, kind: 'captured' } }), 1)
+  assert.equal(await BillingEvent.countDocuments({ reference: String(row._id), kind: 'captured' }), 1)
   await hook('failed').expect(200)
   assert.equal((await User.findById(owner))?.plan, 'Pro')
   await hook('refunded', 49900, true, 49900).expect(200)
   assert.equal((await User.findById(owner))?.plan, 'Free')
+  await Subscription.deleteMany({ _id: owner })
   await cancel(owner)
 })
-test('unconfigured billing rejects new orders and missing worker signatures fail closed', async () => {
-  const saved = env.DATABASE_URL
+test('missing worker signatures fail closed', async () => {
   const previous = {
     QSTASH_CURRENT_SIGNING_KEY: env.QSTASH_CURRENT_SIGNING_KEY,
     QSTASH_NEXT_SIGNING_KEY: env.QSTASH_NEXT_SIGNING_KEY,
     WORKER_URL: env.WORKER_URL,
   }
   try {
-    env.DATABASE_URL = undefined
-    await post('billing/orders').send({ plan: 'Business' }).expect(503)
     env.QSTASH_CURRENT_SIGNING_KEY = opaque()
     env.QSTASH_NEXT_SIGNING_KEY = opaque()
     env.WORKER_URL = 'https://worker.example.org/jobs/tick'
     await request(app).post('/jobs/tick').send({}).expect(401)
   } finally {
-    env.DATABASE_URL = saved
     Object.assign(env, previous)
   }
 })

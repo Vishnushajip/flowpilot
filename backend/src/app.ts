@@ -32,7 +32,7 @@ app.get('/health', (_req, res) => {
 })
 app.get('/health/ready', async (_req, res) => {
   await pingMongo()
-  res.json({ ok: true, mongo: 'connected', billingDb: Boolean(env.DATABASE_URL) })
+  res.json({ ok: true, mongo: 'connected', billingDb: true })
 })
 if (!production) app.use('/docs', swagger.serve, swagger.setup(spec))
 app.post('/webhooks/razorpay', express.raw({ type: 'application/json', limit: '128kb' }), webhook)
