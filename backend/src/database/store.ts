@@ -1,13 +1,8 @@
 import mongoose, { Schema, model } from 'mongoose'
 import { PrismaClient } from '@prisma/client'
-import { Redis } from '@upstash/redis'
 import { env } from '../config/env.js'
 
 export const sql = new PrismaClient()
-export const redis =
-  env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
-    ? new Redis({ url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN })
-    : null
 let pending: Promise<typeof mongoose> | undefined
 export async function connect() {
   if (mongoose.connection.readyState === 1) return

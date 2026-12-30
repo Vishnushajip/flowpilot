@@ -1,5 +1,6 @@
-import { env } from '../config/env.js'
-import { Job, Run, Site, User, Session, transaction, redis } from '../database/store.js'
+import { env, production } from '../config/env.js'
+import { Job, Run, Site, User, Session, transaction } from '../database/store.js'
+import { redis, redisPrefix } from '../lib/redis.js'
 import { effective, plans } from '../core/plans.js'
 import { enqueue, mail } from '../queues/enqueue.js'
 import { audit, type Report } from '../modules/audit/report.js'
@@ -146,7 +147,12 @@ export async function work() {
 }
 export async function tick() {
   const start = Date.now()
-  if (!redis || (await redis.set('flowpilot:schedule', 1, { nx: true, ex: 10 }).catch(() => true)))
+  // The single local cron already prevents overlap. Reserve the shared gate for hosted workers.
+  if (
+    !production ||
+    !redis ||
+    (await redis.set(redisPrefix + ':schedule', 1, { nx: true, ex: 10 }).catch(() => true))
+  )
     await schedule()
   const batch = async () => {
     for (let i = 0; i < 6 && Date.now() - start < 32000; i++) if (!(await work())) break

@@ -61,6 +61,12 @@ The free audit path works without external credentials. The API reports missing 
 
 For the test gateway, enable automatic capture and configure the webhook as described in [deployment](docs/deployment.md). Choose **Billing → Switch to Pro → Continue to checkout**. Use the [Razorpay sandbox flow](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) and its mock bank success or failure page. Never enter real payment credentials. A failed or unconfirmed payment cannot unlock a plan.
 
+### Check the Redis connection
+
+Keep both Upstash REST variables in `backend/.env`. Use the HTTPS endpoint and a write-capable REST token from the same [Upstash database](https://console.upstash.com/). After changing them, restart Express and run `npm --prefix backend run redis:check`. The check writes, reads and deletes a random key with a 30-second expiry. It never prints credentials.
+
+The shared client in `backend/src/lib/redis.ts` keeps development and production keys separate. The API uses fixed windows with hashed rate-limit identifiers. If Redis is unavailable, MongoDB enforces a separate counter for the current window. A quota denial from Redis still returns HTTP 429. Completed reports are cached for ten minutes after an ownership check. The local scheduler uses its existing overlap protection to avoid idle Redis traffic.
+
 ## Verification
 
 Run API tests with the local databases up, after migration. Run browser tests with both applications up. Run builds separately from development servers to avoid generated-file conflicts and locked Prisma DLLs on Windows.

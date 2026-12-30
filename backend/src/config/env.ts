@@ -18,8 +18,11 @@ export const env = z
       .optional(),
     RAZORPAY_KEY_SECRET: z.string().optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
-    UPSTASH_REDIS_REST_URL: z.string().optional(),
-    UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
+    UPSTASH_REDIS_REST_URL: z
+      .url({ protocol: /^https$/ })
+      .or(z.literal(''))
+      .optional(),
+    UPSTASH_REDIS_REST_TOKEN: z.string().trim().optional(),
     QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
     QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
     WORKER_URL: z.string().optional(),
@@ -32,5 +35,10 @@ export const env = z
     AI_MODEL: z.string().default('openrouter/free'),
     AI_API_KEY: z.string().optional(),
   })
+  .refine(
+    (settings) =>
+      Boolean(settings.UPSTASH_REDIS_REST_URL) === Boolean(settings.UPSTASH_REDIS_REST_TOKEN),
+    'Set both Upstash Redis REST variables or leave both empty',
+  )
   .parse(process.env)
 if (production && !env.APP_URL.startsWith('https://')) throw Error('APP_URL must use HTTPS')

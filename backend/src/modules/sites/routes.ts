@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { Site, Run, User, transaction, redis } from '../../database/store.js'
+import { Site, Run, User, transaction } from '../../database/store.js'
+import { redis, redisPrefix } from '../../lib/redis.js'
 import { actor, limit } from '../../middlewares/access.js'
 import { Fault } from '../../core/errors.js'
 import { effective } from '../../core/plans.js'
@@ -74,7 +75,7 @@ sites.get('/:id/runs/:run', async (req, res) => {
   const owner = actor(res).id,
     site = objectId.parse(req.params.id),
     id = z.string().max(100).parse(req.params.run)
-  const key = 'report:' + owner + ':' + site + ':' + id
+  const key = [redisPrefix, 'report', owner, site, id].join(':')
   if (!(await Site.exists({ _id: site, owner }))) throw new Fault(404, 'Website removed')
   const cached = await redis?.get(key).catch(() => null)
   if (cached) {
