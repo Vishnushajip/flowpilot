@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   Users,
   ShieldCheck,
@@ -11,6 +11,8 @@ import {
   LogOut,
   UserX,
   RefreshCw,
+  ChevronRight,
+  X,
 } from 'lucide-react'
 import {
   AppBadge,
@@ -20,6 +22,7 @@ import {
   AppSearchField,
   AppPagination,
   AppConfirmationDialog,
+  AppIconButton,
 } from '@/core/components/controls'
 import { AppState } from '@/core/components/feedback'
 import { useData, useSearch, useOptimistic, useMe } from '@/core/hooks/data'
@@ -78,10 +81,16 @@ type ConfirmAction =
   | { kind: 'logout'; user: UserRow }
   | { kind: 'plan'; user: UserRow; plan: Plan }
 
+function initials(name?: string, email?: string) {
+  const source = (name || email || 'U').trim()
+  const parts = source.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
+  return source.slice(0, 2).toUpperCase()
+}
+
 function fmtDate(value?: string) {
   if (!value) return 'Never'
-  const d = new Date(value)
-  return d.toLocaleString('en-IN', {
+  return new Date(value).toLocaleString('en-IN', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -100,7 +109,6 @@ function fmtMeta(meta?: Record<string, unknown>) {
 
 export default function Admin() {
   const me = useMe()
-  const router = useRouter()
   const client = useQueryClient()
   const f = useSearch()
   const [roleFilter, setRoleFilter] = useState('all')
@@ -108,6 +116,7 @@ export default function Admin() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [logPage, setLogPage] = useState(1)
   const [logAction, setLogAction] = useState('all')
+  const [selectedUser, setSelectedUser] = useState<UserRow | null>(null)
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
 
   const query = new URLSearchParams()
@@ -123,20 +132,17 @@ export default function Admin() {
   const users = useData<List<UserRow>>(userPath)
   const logs = useData<List<LogRow>>(
     `admin/logs?page=${logPage}&action=${encodeURIComponent(logAction)}`,
-    allowed ? 25000 : undefined,
+    allowed ? 30000 : undefined,
   )
-  const jobs = useData<Jobs>('admin/jobs', allowed ? 20000 : undefined)
+  const jobs = useData<Jobs>('admin/jobs', allowed ? 30000 : undefined)
 
-  const invalidateAll = () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: ['admin'] }),
-    ])
+  const invalidateAll = () => client.invalidateQueries({ queryKey: ['admin'] })
 
   const selfLogout = useMutation({
     mutationFn: () => api('auth/logout', 'POST'),
     onSuccess: () => {
       client.clear()
-      router.replace('/admin/login')
+      window.location.replace('/admin/login')
     },
     onError: (e) => toast(e.message, true),
   })
@@ -179,6 +185,7 @@ export default function Admin() {
     mutationFn: (user: UserRow) =>
       api<{ ok: boolean; revokedSessions: number }>(`admin/users/${user._id}/logout`, 'POST'),
     onSuccess: (res, user) => {
+      setSelectedUser((curr) => (curr?._id === user._id ? { ...curr, activeSessions: 0 } : curr))
       invalidateAll()
       toast(`Logged out ${user.email} (${res.revokedSessions} session(s) revoked)`)
     },
@@ -187,42 +194,37 @@ export default function Admin() {
 
   const runConfirm = () => {
     if (!confirm) return
-    if (confirm.kind === 'toggle') toggleUser.mutate(confirm.user)
+    if (confirm.kind === 'toggle') {
+      toggleUser.mutate(confirm.user)
+      setSelectedUser((curr) =>
+        curr?._id === confirm.user._id
+          ? {
+              ...curr,
+              disabled: !curr.disabled,
+              activeSessions: !curr.disabled ? 0 : curr.activeSessions,
+            }
+          : curr,
+      )
+    }
     if (confirm.kind === 'logout') forceLogout.mutate(confirm.user)
-    if (confirm.kind === 'plan') changePlan.mutate({ user: confirm.user, plan: confirm.plan })
+    if (confirm.kind === 'plan') {
+      changePlan.mutate({ user: confirm.user, plan: confirm.plan })
+      setSelectedUser((curr) =>
+        curr?._id === confirm.user._id ? { ...curr, plan: confirm.plan } : curr,
+      )
+    }
     setConfirm(null)
   }
-
-  if (!me.data || me.error)
-    return (
-      <main className="center">
-        <AppState
-          state={me.isPending ? 'loading' : 'error'}
-          error={me.error}
-          retry={() => me.refetch()}
-        />
-      </main>
-    )
-
-  if (me.data.role !== 'admin')
-    return (
-      <main className="center">
-        <AppState state="denied" detail="Administrator access required." />
-      </main>
-    )
 
   return (
     <main className="content stack enter">
       <div className="between gap-3">
         <div>
           <h1>Administration</h1>
-          <p className="text-sm">Manage users, plans, sessions, background jobs, and audit activity.</p>
+          <p className="text-sm">Manage users, plans, sessions, jobs, and activity.</p>
         </div>
         <div className="row wrap">
-          <AppButton
-            variant="outline"
-            onClick={() => invalidateAll()}
-          >
+          <AppButton variant="outline" onClick={() => invalidateAll()}>
             <RefreshCw /> Refresh
           </AppButton>
           <AppButton
@@ -278,59 +280,57 @@ export default function Admin() {
         </AppCard>
       </div>
 
-      {/* User Management */}
+      {/* User Management List View */}
       <AppCard>
-        <div className="between mb-4 gap-3">
+        <div className="between mb-4">
           <h2>Users ({users.data?.total ?? 0})</h2>
-          <div className="row wrap">
+          <p className="text-xs">Select a user to view details and manage access</p>
+        </div>
+
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col justify-end">
             <AppSearchField label="Search name or email" value={f.text} change={f.setText} />
-            <div className="w-32">
-              <AppDropdown
-                label="Role"
-                value={roleFilter}
-                onChange={(e) => {
-                  setRoleFilter(e.target.value)
-                  f.setPage(1)
-                }}
-                options={[
-                  { value: 'all', label: 'All roles' },
-                  { value: 'user', label: 'User' },
-                  { value: 'admin', label: 'Admin' },
-                ]}
-              />
-            </div>
-            <div className="w-36">
-              <AppDropdown
-                label="Plan"
-                value={planFilter}
-                onChange={(e) => {
-                  setPlanFilter(e.target.value)
-                  f.setPage(1)
-                }}
-                options={[
-                  { value: 'all', label: 'All plans' },
-                  { value: 'Free', label: 'Free' },
-                  { value: 'Pro', label: 'Pro' },
-                  { value: 'Business', label: 'Business' },
-                ]}
-              />
-            </div>
-            <div className="w-36">
-              <AppDropdown
-                label="Status"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value)
-                  f.setPage(1)
-                }}
-                options={[
-                  { value: 'all', label: 'All statuses' },
-                  { value: 'active', label: 'Active' },
-                  { value: 'disabled', label: 'Disabled' },
-                ]}
-              />
-            </div>
           </div>
+          <AppDropdown
+            label="Role"
+            value={roleFilter}
+            onChange={(e) => {
+              setRoleFilter(e.target.value)
+              f.setPage(1)
+            }}
+            options={[
+              { value: 'all', label: 'All roles' },
+              { value: 'user', label: 'User' },
+              { value: 'admin', label: 'Admin' },
+            ]}
+          />
+          <AppDropdown
+            label="Plan"
+            value={planFilter}
+            onChange={(e) => {
+              setPlanFilter(e.target.value)
+              f.setPage(1)
+            }}
+            options={[
+              { value: 'all', label: 'All plans' },
+              { value: 'Free', label: 'Free' },
+              { value: 'Pro', label: 'Pro' },
+              { value: 'Business', label: 'Business' },
+            ]}
+          />
+          <AppDropdown
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value)
+              f.setPage(1)
+            }}
+            options={[
+              { value: 'all', label: 'All statuses' },
+              { value: 'active', label: 'Active' },
+              { value: 'disabled', label: 'Disabled' },
+            ]}
+          />
         </div>
 
         {!users.data ? (
@@ -340,83 +340,43 @@ export default function Admin() {
             retry={users.refetch}
           />
         ) : users.data.items.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--line)] text-xs uppercase text-[var(--muted)]">
-                  <th className="py-2.5 pr-3">User</th>
-                  <th className="py-2.5 pr-3">Role</th>
-                  <th className="py-2.5 pr-3">Plan</th>
-                  <th className="py-2.5 pr-3">Sites</th>
-                  <th className="py-2.5 pr-3">Status</th>
-                  <th className="py-2.5 pr-3">Last active</th>
-                  <th className="py-2.5 pr-3">Joined</th>
-                  <th className="py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.data.items.map((u) => (
-                  <tr key={u._id} className="border-b border-[var(--line)] last:border-b-0">
-                    <td className="py-3 pr-3">
-                      <b className="block">{u.name}</b>
-                      <span className="text-xs text-[var(--muted)]">{u.email}</span>
-                    </td>
-                    <td className="py-3 pr-3">
-                      <AppBadge tone={u.role === 'admin' ? 'cream' : 'lavender'}>{u.role}</AppBadge>
-                    </td>
-                    <td className="py-3 pr-3">
-                      <div className="w-32">
-                        <AppDropdown
-                          label={'Plan for ' + u.email}
-                          value={u.plan}
-                          onChange={(e) => {
-                            const next = e.target.value
-                            if (next !== u.plan)
-                              setConfirm({ kind: 'plan', user: u, plan: next as Plan })
-                          }}
-                          options={[
-                            { value: 'Free', label: 'Free' },
-                            { value: 'Pro', label: 'Pro' },
-                            { value: 'Business', label: 'Business' },
-                          ]}
-                        />
-                      </div>
-                    </td>
-                    <td className="py-3 pr-3">{u.siteCount}</td>
-                    <td className="py-3 pr-3">
-                      <AppBadge tone={u.disabled ? 'rose' : 'mint'}>
-                        {u.disabled ? 'Disabled' : 'Active'}
-                      </AppBadge>
-                      <span className="block text-[11px] text-[var(--muted)]">
-                        {u.activeSessions} session(s)
-                      </span>
-                    </td>
-                    <td className="py-3 pr-3 text-xs">{fmtDate(u.lastLoginAt)}</td>
-                    <td className="py-3 pr-3 text-xs">{fmtDate(u.createdAt)}</td>
-                    <td className="py-3 text-right">
-                      <div className="row justify-end gap-2">
-                        <AppButton
-                          variant="outline"
-                          disabled={forceLogout.isPending || u.activeSessions === 0}
-                          onClick={() => setConfirm({ kind: 'logout', user: u })}
-                        >
-                          <UserX /> Log Out User
-                        </AppButton>
-                        {u.role !== 'admin' && (
-                          <AppButton
-                            variant={u.disabled ? 'outline' : 'danger'}
-                            disabled={toggleUser.isPending}
-                            onClick={() => setConfirm({ kind: 'toggle', user: u })}
-                          >
-                            {u.disabled ? 'Enable' : 'Disable'}
-                          </AppButton>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex flex-col gap-2.5">
+            {users.data.items.map((u) => (
+              <button
+                key={u._id}
+                type="button"
+                onClick={() => setSelectedUser(u)}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors hover:border-[var(--accent)]"
+                style={{ background: 'var(--canvas)', borderColor: 'var(--line)' }}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                    style={{
+                      background: u.role === 'admin' ? 'var(--ink)' : 'var(--lavender)',
+                      color: u.role === 'admin' ? 'var(--paper)' : 'var(--brand)',
+                    }}
+                  >
+                    {initials(u.name, u.email)}
+                  </div>
+                  <div className="min-w-0">
+                    <b className="block truncate text-sm">{u.name}</b>
+                    <span className="block truncate text-xs" style={{ color: 'var(--muted)' }}>
+                      {u.email}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="hidden sm:inline-flex">
+                    <AppBadge tone={u.role === 'admin' ? 'cream' : 'lavender'}>{u.role}</AppBadge>
+                  </span>
+                  <AppBadge tone={u.disabled ? 'rose' : 'mint'}>
+                    {u.disabled ? 'Disabled' : u.plan}
+                  </AppBadge>
+                  <ChevronRight className="h-4 w-4 shrink-0" style={{ color: 'var(--muted)' }} />
+                </div>
+              </button>
+            ))}
           </div>
         ) : (
           <AppState state="noResults" />
@@ -441,6 +401,7 @@ export default function Admin() {
                 { value: 'signup', label: 'Sign ups' },
                 { value: 'login', label: 'Logins' },
                 { value: 'logout', label: 'Logouts' },
+                { value: 'logout_all_devices', label: 'Admin logout all' },
                 { value: 'force_logout', label: 'Forced logouts' },
                 { value: 'plan_change', label: 'Plan changes' },
                 { value: 'disable', label: 'Disables' },
@@ -460,19 +421,21 @@ export default function Admin() {
         ) : logs.data.items.length ? (
           logs.data.items.map((entry) => (
             <div className="line" key={entry._id}>
-              <div className="grow">
+              <div className="min-w-0 grow">
                 <div className="row wrap gap-2">
                   <AppBadge>{entry.action.replaceAll('_', ' ')}</AppBadge>
-                  <b className="text-sm">{entry.actorEmail}</b>
+                  <b className="truncate text-sm">{entry.actorEmail}</b>
                   {entry.targetEmail !== entry.actorEmail && (
-                    <span className="text-xs text-[var(--muted)]">→ {entry.targetEmail}</span>
+                    <span className="truncate text-xs" style={{ color: 'var(--muted)' }}>
+                      → {entry.targetEmail}
+                    </span>
                   )}
                 </div>
-                {fmtMeta(entry.meta) && (
-                  <p className="mt-1 text-xs">{fmtMeta(entry.meta)}</p>
-                )}
+                {fmtMeta(entry.meta) && <p className="mt-1 truncate text-xs">{fmtMeta(entry.meta)}</p>}
               </div>
-              <span className="text-xs text-[var(--muted)]">{fmtDate(entry.date)}</span>
+              <span className="shrink-0 text-xs" style={{ color: 'var(--muted)' }}>
+                {fmtDate(entry.date)}
+              </span>
             </div>
           ))
         ) : (
@@ -493,9 +456,9 @@ export default function Admin() {
         ) : overview.data.recentRuns.length ? (
           overview.data.recentRuns.map((run) => (
             <div className="line" key={run._id}>
-              <div className="grow">
-                <b>{run.url}</b>
-                <p className="text-xs">{run.error || fmtDate(run.createdAt)}</p>
+              <div className="min-w-0 grow">
+                <b className="block truncate">{run.url}</b>
+                <p className="truncate text-xs">{run.error || fmtDate(run.createdAt)}</p>
               </div>
               {typeof run.report?.score === 'number' && (
                 <AppBadge tone={run.report.score >= 80 ? 'mint' : 'cream'}>
@@ -524,7 +487,7 @@ export default function Admin() {
             </div>
             {jobs.data.failed.map((j) => (
               <div className="line" key={j._id}>
-                <div className="grow">
+                <div className="min-w-0 grow">
                   <b>
                     {j.kind} · {j.attempts} attempts
                   </b>
@@ -546,6 +509,140 @@ export default function Admin() {
       </AppCard>
 
       <History all />
+
+      {/* User Detail Side Sheet / Drawer */}
+      <AnimatePresence>
+        {selectedUser && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <motion.div
+              className="absolute inset-0"
+              style={{ background: 'rgba(24, 25, 50, 0.36)' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedUser(null)}
+            />
+            <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="User details"
+              className="relative flex h-full w-full max-w-md flex-col justify-between overflow-y-auto p-6 shadow-2xl"
+              style={{
+                background: 'var(--paper)',
+                color: 'var(--ink)',
+                borderLeft: '1px solid var(--line)',
+              }}
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="stack">
+                <div className="between">
+                  <h2>User details</h2>
+                  <AppIconButton label="Close details" onClick={() => setSelectedUser(null)}>
+                    <X />
+                  </AppIconButton>
+                </div>
+
+                <div
+                  className="flex items-center gap-3 rounded-2xl p-4"
+                  style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
+                >
+                  <div
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                    style={{ background: 'var(--brand)', color: 'var(--paper)' }}
+                  >
+                    {initials(selectedUser.name, selectedUser.email)}
+                  </div>
+                  <div className="min-w-0">
+                    <b className="block truncate">{selectedUser.name}</b>
+                    <p className="truncate text-xs">{selectedUser.email}</p>
+                    <div className="row mt-1.5 flex-wrap gap-2">
+                      <AppBadge tone={selectedUser.role === 'admin' ? 'cream' : 'lavender'}>
+                        {selectedUser.role}
+                      </AppBadge>
+                      <AppBadge tone={selectedUser.disabled ? 'rose' : 'mint'}>
+                        {selectedUser.disabled ? 'Disabled' : 'Active'}
+                      </AppBadge>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div
+                    className="rounded-xl p-3"
+                    style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
+                  >
+                    <p className="text-xs">Websites</p>
+                    <b className="text-lg">{selectedUser.siteCount}</b>
+                  </div>
+                  <div
+                    className="rounded-xl p-3"
+                    style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
+                  >
+                    <p className="text-xs">Active sessions</p>
+                    <b className="text-lg">{selectedUser.activeSessions}</b>
+                  </div>
+                  <div
+                    className="rounded-xl p-3"
+                    style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
+                  >
+                    <p className="text-xs">Last active</p>
+                    <b className="text-xs">{fmtDate(selectedUser.lastLoginAt)}</b>
+                  </div>
+                  <div
+                    className="rounded-xl p-3"
+                    style={{ background: 'var(--canvas)', border: '1px solid var(--line)' }}
+                  >
+                    <p className="text-xs">Joined</p>
+                    <b className="text-xs">{fmtDate(selectedUser.createdAt)}</b>
+                  </div>
+                </div>
+
+                <AppDropdown
+                  label="Subscription plan"
+                  value={selectedUser.plan}
+                  onChange={(e) => {
+                    const next = e.target.value as Plan
+                    if (next !== selectedUser.plan)
+                      setConfirm({ kind: 'plan', user: selectedUser, plan: next })
+                  }}
+                  options={[
+                    { value: 'Free', label: 'Free (1 site · Daily)' },
+                    { value: 'Pro', label: 'Pro (10 sites · Hourly)' },
+                    { value: 'Business', label: 'Business (Unlimited · 15 min)' },
+                  ]}
+                />
+              </div>
+
+              <div
+                className="mt-6 flex flex-col gap-2.5 border-t pt-4"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                <AppButton
+                  variant="outline"
+                  className="w-full"
+                  disabled={forceLogout.isPending || selectedUser.activeSessions === 0}
+                  onClick={() => setConfirm({ kind: 'logout', user: selectedUser })}
+                >
+                  <UserX /> Log Out User
+                </AppButton>
+                {selectedUser.role !== 'admin' && (
+                  <AppButton
+                    variant={selectedUser.disabled ? 'outline' : 'danger'}
+                    className="w-full"
+                    disabled={toggleUser.isPending}
+                    onClick={() => setConfirm({ kind: 'toggle', user: selectedUser })}
+                  >
+                    {selectedUser.disabled ? 'Enable account' : 'Disable account'}
+                  </AppButton>
+                )}
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       {confirm && (
         <AppConfirmationDialog
