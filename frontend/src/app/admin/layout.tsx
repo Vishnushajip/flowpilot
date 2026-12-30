@@ -14,18 +14,19 @@ import { AppState } from '@/core/components/feedback'
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname()
+  if (path === '/admin/login') return children
+  return <AdminGuard>{children}</AdminGuard>
+}
+
+function AdminGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter()
-  const isLogin = path === '/admin/login'
   const me = useMe()
 
   useEffect(() => {
-    if (isLogin) return
     if (!me.isPending && (me.error || !me.data)) {
       router.replace('/admin/login')
     }
-  }, [isLogin, me.isPending, me.error, me.data, router])
-
-  if (isLogin) return children
+  }, [me.isPending, me.error, me.data, router])
 
   if (me.isPending)
     return (

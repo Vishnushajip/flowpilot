@@ -1,19 +1,20 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { AppButton, AppTextField, AppPasswordField, AppCard } from '@/core/components/controls'
 import { Brand } from '@/core/components/brand'
+import { AppLoader } from '@/core/components/loader'
 import { authSchema } from '@/core/validations/forms'
 import { api } from '@/core/services/api'
 import { toast } from '@/stores/ui'
 
 export default function AdminLoginPage() {
-  const router = useRouter()
   const client = useQueryClient()
+  const [redirecting, setRedirecting] = useState(false)
   const {
     register,
     handleSubmit,
@@ -28,14 +29,26 @@ export default function AdminLoginPage() {
         await api('auth/logout', 'POST').catch(() => null)
         throw new Error('Administrator access required.')
       }
+      setRedirecting(true)
       client.clear()
-      client.setQueryData(['auth', 'auth/me'], result)
       toast('Signed in as administrator (24-hour session)')
-      router.replace('/admin')
+      // Full navigation ensures fresh HttpOnly JWE cookies are sent immediately with zero cache race
+      window.location.replace('/admin')
     } catch (e) {
+      setRedirecting(false)
       setError('root', { message: (e as Error).message })
     }
   })
+
+  if (redirecting)
+    return (
+      <main className="center">
+        <div className="flex flex-col items-center gap-4">
+          <AppLoader />
+          <p className="text-sm">Opening admin console…</p>
+        </div>
+      </main>
+    )
 
   return (
     <main className="center">
