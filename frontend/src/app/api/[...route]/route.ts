@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isEnvelope, openPayload, sealPayload } from '@/core/services/crypto'
+
 async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] }> }) {
   const { route } = await ctx.params
   const { BACKEND_INTERNAL_URL: base, PROXY_SECRET: secret } = process.env
   if (!base || !secret)
     return NextResponse.json({ message: 'API proxy configuration missing' }, { status: 503 })
   if (route.some((s) => !/^[-a-zA-Z0-9_]+$/.test(s))) return new Response(null, { status: 404 })
+  const wantsEncrypted = req.headers.get('x-fp-enc') === '1'
   const tooLarge = () => NextResponse.json({ message: 'Request too large' }, { status: 413 })
-  if (Number(req.headers.get('content-length')) > 16384) return tooLarge()
+  if (Number(req.headers.get('content-length')) > 32768) return tooLarge()
+
   const reader = req.body?.getReader()
   let body: string | undefined
   if (reader) {
@@ -16,14 +20,25 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] 
       const part = await reader.read()
       if (part.done) break
       size += part.value.byteLength
-      if (size > 16384) {
+      if (size > 32768) {
         await reader.cancel()
         return tooLarge()
       }
       chunks.push(part.value)
     }
-    body = Buffer.concat(chunks).toString('utf8')
+    const rawBody = Buffer.concat(chunks).toString('utf8')
+    if (wantsEncrypted && rawBody) {
+      try {
+        const parsed = JSON.parse(rawBody)
+        body = isEnvelope(parsed) ? JSON.stringify(await openPayload(parsed)) : rawBody
+      } catch {
+        return NextResponse.json({ message: 'Invalid encrypted payload' }, { status: 400 })
+      }
+    } else {
+      body = rawBody
+    }
   }
+
   const headers = new Headers({
     'x-proxy-secret': secret,
     'x-client-ip': process.env.VERCEL
@@ -32,6 +47,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] 
     'content-type': 'application/json',
   })
   for (const name of ['origin', 'cookie', 'x-flowpilot']) headers.set(name, req.headers.get(name) || '')
+
   try {
     const response = await fetch(base + '/v1/' + route.join('/') + req.nextUrl.search, {
       headers,
@@ -42,14 +58,21 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] 
       signal: AbortSignal.timeout(32000),
     })
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error()
-    const result = new NextResponse(response.body, {
-      status: response.status,
-      headers: {
-        'content-type': 'application/json',
-        'cache-control': 'private, no-store',
-        'x-request-id': response.headers.get('x-request-id') || '',
-      },
+
+    let outBody: BodyInit | null = response.body
+    const outHeaders = new Headers({
+      'content-type': 'application/json',
+      'cache-control': 'private, no-store',
+      'x-request-id': response.headers.get('x-request-id') || '',
     })
+
+    if (wantsEncrypted) {
+      const json = await response.json()
+      outBody = JSON.stringify(await sealPayload(json))
+      outHeaders.set('x-fp-enc', '1')
+    }
+
+    const result = new NextResponse(outBody, { status: response.status, headers: outHeaders })
     for (const value of response.headers.getSetCookie()) result.headers.append('set-cookie', value)
     return result
   } catch {
@@ -59,4 +82,5 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] 
     )
   }
 }
+
 export { proxy as GET, proxy as POST, proxy as PATCH, proxy as DELETE }
