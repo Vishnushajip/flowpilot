@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { Globe, Wallet, UserRound, LogOut, ShieldCheck, X } from 'lucide-react'
+import { Globe, Wallet, UserRound, LogOut, ShieldCheck, Menu, X } from 'lucide-react'
 import { Brand } from '@/core/components/brand'
 import {
   AppButton,
@@ -30,6 +30,7 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
   const me = useMe()
   const client = useQueryClient()
   const path = usePathname()
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
@@ -39,11 +40,11 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
     onMutate: () => {
       setConfirmLogout(false)
       setDrawerOpen(false)
+      setSidebarOpen(false)
       setLoggingOut(true)
     },
     onSuccess: () => {
       client.clear()
-      // Hard reload cleanly clears all client state and lands on /login
       window.location.replace('/login')
     },
     onError: (e) => {
@@ -51,12 +52,6 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
       toast(e.message, true)
     },
   })
-
-  const nav = [
-    ['/websites', 'Websites', Globe],
-    ['/billing', 'Billing', Wallet],
-    ['/account', 'Account', UserRound],
-  ] as const
 
   if (loggingOut)
     return (
@@ -80,26 +75,134 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
     )
 
   const user = me.data
+  const nav = [
+    ['/websites', 'Websites', Globe],
+    ['/billing', 'Billing', Wallet],
+    ['/account', 'Account', UserRound],
+    ...(user.role === 'admin' ? ([['/admin', 'Admin', ShieldCheck]] as const) : []),
+  ] as const
 
-  return (
-    <>
-      <div className="workspace">
-        <header className="between">
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between p-4">
+      <div className="flex flex-col gap-6">
+        <div className="between px-2 pt-1">
           <Brand href="/websites" />
-          <nav className="row">
-            {nav.map(([href, label, Icon]) => (
+          <span className="lg:hidden">
+            <AppIconButton label="Close menu" onClick={() => setSidebarOpen(false)}>
+              <X />
+            </AppIconButton>
+          </span>
+        </div>
+
+        <nav className="flex flex-col gap-1.5" aria-label="Workspace navigation">
+          {nav.map(([href, label, Icon]) => {
+            const active = path.startsWith(href)
+            return (
               <AppButton
                 key={href}
                 href={href}
                 variant="quiet"
-                className={path.startsWith(href) ? 'selected' : ''}
+                onClick={() => setSidebarOpen(false)}
+                className="w-full justify-start rounded-xl px-3 py-2.5"
+                style={{
+                  background: active ? 'var(--lavender)' : 'transparent',
+                  color: active ? 'var(--brand)' : 'var(--ink)',
+                }}
               >
                 <Icon />
                 {label}
               </AppButton>
-            ))}
-          </nav>
-          <div className="row">
+            )
+          })}
+        </nav>
+      </div>
+
+      <div
+        className="flex items-center justify-between gap-2 border-t pt-4"
+        style={{ borderColor: 'var(--line)' }}
+      >
+        <AppTooltip content="Account & logout" side="top">
+          <button
+            type="button"
+            aria-label="Open account menu"
+            onClick={() => {
+              setSidebarOpen(false)
+              setDrawerOpen(true)
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-[var(--canvas)]"
+          >
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+              style={{
+                background: 'var(--brand)',
+                color: 'var(--paper)',
+                border: '2px solid var(--lavender)',
+              }}
+            >
+              {initials(user.name, user.email)}
+            </span>
+            <span className="min-w-0">
+              <b className="block truncate text-xs">{user.name}</b>
+              <span className="block truncate text-[11px]" style={{ color: 'var(--muted)' }}>
+                {user.plan} plan
+              </span>
+            </span>
+          </button>
+        </AppTooltip>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex min-h-screen" style={{ background: 'var(--canvas)' }}>
+      {/* Desktop Sticky Left Sidebar */}
+      <aside
+        className="sticky top-0 hidden h-screen w-64 shrink-0 border-r lg:block"
+        style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}
+      >
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Sidebar Drawer */}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-50 flex lg:hidden">
+            <motion.div
+              className="absolute inset-0"
+              style={{ background: 'rgba(24, 25, 50, 0.36)' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSidebarOpen(false)}
+            />
+            <motion.aside
+              className="relative h-full w-64 border-r shadow-2xl"
+              style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {sidebarContent}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Compact Single-Row Mobile Top Bar */}
+        <header
+          className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-4 py-2.5 lg:hidden"
+          style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}
+        >
+          <div className="flex items-center gap-2">
+            <AppIconButton label="Open menu" onClick={() => setSidebarOpen(true)}>
+              <Menu />
+            </AppIconButton>
+            <Brand href="/websites" />
+          </div>
+          <div className="flex items-center gap-2">
             <AppTooltip content={'Current plan: ' + user.plan} side="bottom">
               <AppBadge>{user.plan}</AppBadge>
             </AppTooltip>
@@ -108,7 +211,7 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Open account menu"
                 onClick={() => setDrawerOpen(true)}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition-transform hover:scale-105 active:scale-95"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-transform hover:scale-105 active:scale-95"
                 style={{
                   background: 'var(--brand)',
                   color: 'var(--paper)',
@@ -120,11 +223,14 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
             </AppTooltip>
           </div>
         </header>
-      </div>
 
-      <main key={path} className="content stack enter">
-        {children}
-      </main>
+        <main
+          key={path}
+          className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 p-4 sm:p-6 lg:p-8"
+        >
+          {children}
+        </main>
+      </div>
 
       {/* Account Side Sheet / Drawer */}
       <AnimatePresence>
@@ -255,6 +361,6 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
           close={() => setConfirmLogout(false)}
         />
       )}
-    </>
+    </div>
   )
 }

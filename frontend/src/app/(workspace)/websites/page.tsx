@@ -59,17 +59,19 @@ export default function Sites() {
   const rows = sites.data?.items
   return (
     <>
-      <div className="between">
-        <div>
+      <div className="flex flex-nowrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1>Websites</h1>
-          <p className="mt-2">Monitor your sites and review past audits.</p>
+          <p className="mt-1 hidden text-sm sm:block">Monitor your sites and review past audits.</p>
         </div>
-        {create}
+        <div className="shrink-0">{create}</div>
       </div>
-      <div className="between">
-        <AppSearchField label="Search websites" value={filter.text} change={filter.setText} />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="w-full sm:max-w-sm">
+          <AppSearchField label="Search websites" value={filter.text} change={filter.setText} />
+        </div>
         {sites.data && (
-          <p className="text-sm">
+          <p className="shrink-0 text-xs sm:text-sm">
             {sites.data.total} {filter.query ? 'matching' : 'saved'} ·{' '}
             {me.plans[me.plan].limit || 'Unlimited'} allowed
           </p>
