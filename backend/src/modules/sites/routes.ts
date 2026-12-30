@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { Site, Run, User, transaction } from '../../database/store.js'
+import { Site, Run, User, AuditLog, transaction } from '../../database/store.js'
 import { redis, redisPrefix } from '../../lib/redis.js'
 import { actor, limit } from '../../middlewares/access.js'
 import { Fault } from '../../core/errors.js'
@@ -35,7 +35,9 @@ sites.get('/', async (req, res) => {
 sites.post('/', async (req, res) => {
   const id = actor(res).id
   await limit('probe:' + id, 12, 600)
-  res.status(201).json(await save(id, data.parse(req.body)))
+  const site = await save(id, data.parse(req.body))
+  await AuditLog.create({ actor: id, action: 'site_create', target: site.id, meta: { url: site.url } }).catch(() => null)
+  res.status(201).json(site)
 })
 sites.patch('/:id', async (req, res) => {
   const edit = data.partial().extend({ paused: z.boolean().optional() }).strict().parse(req.body)
@@ -52,6 +54,7 @@ sites.delete('/:id', async (req, res) => {
     await Run.deleteMany({ site: _id, owner })
     await applyLimits(owner, effective(u))
   })
+  await AuditLog.create({ actor: owner, action: 'site_delete', target: _id }).catch(() => null)
   res.json({ ok: true })
 })
 sites.get('/:id', async (req, res) => {

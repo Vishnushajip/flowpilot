@@ -1,7 +1,7 @@
 'use client'
 import { usePathname, useRouter } from 'next/navigation'
 import { useQueryClient, useMutation } from '@tanstack/react-query'
-import { Globe, Wallet, UserRound, ShieldCheck, LogOut } from 'lucide-react'
+import { Globe, Wallet, UserRound, LogOut } from 'lucide-react'
 import { Brand } from '@/core/components/brand'
 import { AppButton, AppIconButton, AppBadge } from '@/core/components/controls'
 import { AppState } from '@/core/components/feedback'
@@ -25,7 +25,6 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
     ['/websites', 'Websites', Globe],
     ['/billing', 'Billing', Wallet],
     ['/account', 'Account', UserRound],
-    ['/admin', 'Admin', ShieldCheck],
   ] as const
   if (!me.data || me.error)
     return (
@@ -43,19 +42,17 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
         <header className="between">
           <Brand />
           <nav className="row">
-            {nav.map(([href, label, Icon]) =>
-              href === '/admin' && me.data.role !== 'admin' ? null : (
-                <AppButton
-                  key={href}
-                  href={href}
-                  variant="quiet"
-                  className={path.startsWith(href) ? 'selected' : ''}
-                >
-                  <Icon />
-                  {label}
-                </AppButton>
-              ),
-            )}
+            {nav.map(([href, label, Icon]) => (
+              <AppButton
+                key={href}
+                href={href}
+                variant="quiet"
+                className={path.startsWith(href) ? 'selected' : ''}
+              >
+                <Icon />
+                {label}
+              </AppButton>
+            ))}
           </nav>
           <div className="row">
             <AppBadge>{me.data.plan}</AppBadge>
@@ -66,7 +63,7 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
         </header>
       </div>
       <main key={path} className="content stack enter">
-        {path === '/admin' && me.data.role !== 'admin' ? <AppState state="denied" /> : children}
+        {children}
       </main>
     </>
   )

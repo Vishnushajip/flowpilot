@@ -612,14 +612,14 @@ html[data-splash='play'] body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--paper);
-  will-change: clip-path;
+  background: var(--ink);
+  will-change: clip-path, opacity;
 }
 .fp-splash-baseline {
   position: absolute;
-  width: min(76vw, 820px);
+  width: min(82vw, 900px);
   height: 1px;
-  background: var(--ink);
+  background: var(--lilac);
   transform-origin: center;
   pointer-events: none;
 }
@@ -640,6 +640,11 @@ html[data-splash='play'] body {
   padding: 0 24px;
   z-index: 2;
 }
+.fp-splash-lockup {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 2vw, 18px);
+}
 .fp-splash-wordmark-wrap {
   position: relative;
   display: grid;
@@ -647,46 +652,45 @@ html[data-splash='play'] body {
 }
 .fp-splash-wordmark {
   grid-area: 1 / 1;
-  font-size: clamp(2.5rem, 8vw, 5.25rem);
+  font-size: clamp(2.4rem, 7.6vw, 5rem);
   font-weight: 700;
   letter-spacing: -0.055em;
-  line-height: 1.05;
-  color: var(--ink);
+  line-height: 1.04;
+  color: var(--paper);
   user-select: none;
   white-space: nowrap;
-  padding: 6px 8px;
+  padding: 4px 6px;
 }
 .fp-splash-half {
   will-change: transform, opacity;
 }
 .fp-splash-slash {
   position: absolute;
-  left: -8%;
-  right: -8%;
+  left: -6%;
+  right: -6%;
   top: 50%;
-  height: 2.5px;
-  background: linear-gradient(90deg, transparent, var(--brand) 20%, var(--accent) 55%, var(--lilac) 85%, transparent);
-  transform: rotate(-16deg);
-  transform-origin: left center;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--lilac) 18%, var(--paper) 50%, var(--accent) 82%, transparent);
+  transform-origin: right center;
   pointer-events: none;
   will-change: transform, opacity;
 }
 .fp-splash-tagline {
-  font-size: clamp(0.75rem, 1.4vw, 0.9rem);
+  font-size: clamp(0.72rem, 1.3vw, 0.88rem);
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--lilac);
   margin: 0;
 }
 .fp-splash-kite {
-  position: absolute;
+  position: relative;
   z-index: 3;
   pointer-events: none;
   will-change: transform, opacity;
 }
 .fp-splash-kite-svg {
-  width: clamp(44px, 6.2vw, 68px);
+  width: clamp(38px, 5.2vw, 58px);
   height: auto;
   display: block;
 }

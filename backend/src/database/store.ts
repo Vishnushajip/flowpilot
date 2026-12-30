@@ -35,6 +35,8 @@ export const User = model(
     plan: { type: String, enum: ['Free', 'Pro', 'Business'], default: 'Free' },
     until: Date,
     revision: { type: Number, default: 0 },
+    tokenVersion: { type: Number, default: 0 },
+    lastLoginAt: Date,
     lock: { type: Number, default: 0 },
     createdAt: now,
   }),
@@ -119,7 +121,13 @@ export const Counter = model(
 )
 export const AuditLog = model(
   'AuditLog',
-  new Schema({ actor: required, action: required, target: required, date: now }),
+  new Schema({
+    actor: required,
+    action: required,
+    target: required,
+    meta: Schema.Types.Mixed,
+    date: now,
+  }).index({ date: -1 }),
 )
 
 const paymentSchema = new Schema(

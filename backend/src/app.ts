@@ -16,7 +16,8 @@ import { billing, webhook } from './modules/billing/routes.js'
 import swagger from 'swagger-ui-express'
 import { spec } from './core/openapi.js'
 const app = express()
-app.use(helmet(), cors({ origin: env.APP_URL, credentials: true }), cookieParser())
+const allowedOrigins = [env.APP_URL, ...(env.ADMIN_URL ? [env.ADMIN_URL] : [])]
+app.use(helmet(), cors({ origin: allowedOrigins, credentials: true }), cookieParser())
 app.use((req, res, next) => {
   const id = crypto.randomUUID()
   res.locals.requestId = id
@@ -56,7 +57,10 @@ app.use(
   async (req, res, next) => {
     if (!matches(req.get('x-proxy-secret') || '', env.PROXY_SECRET))
       throw new Fault(403, 'Invalid proxy')
-    if (req.method !== 'GET' && (req.get('origin') !== env.APP_URL || req.get('x-flowpilot') !== '1'))
+    if (
+      req.method !== 'GET' &&
+      (!allowedOrigins.includes(req.get('origin') || '') || req.get('x-flowpilot') !== '1')
+    )
       throw new Fault(403, 'Invalid request origin')
     await connect()
     const ip = req.get('x-client-ip') || req.ip

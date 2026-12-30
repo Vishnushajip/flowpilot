@@ -5,6 +5,10 @@ export const env = z
   .object({
     PORT: z.coerce.number().default(5000),
     APP_URL: z.url().transform((v) => new URL(v).origin),
+    ADMIN_URL: z
+      .url()
+      .transform((v) => new URL(v).origin)
+      .optional(),
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
     JWE_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
     PROXY_SECRET: z.string().min(32),

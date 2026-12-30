@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import argon2 from 'argon2'
 import { env, production } from '../../config/env.js'
-import { User, Session, Challenge, transaction, type Account } from '../../database/store.js'
+import { User, Session, Challenge, AuditLog, transaction, type Account } from '../../database/store.js'
 import { actor, authorize, limit } from '../../middlewares/access.js'
 import { hash, opaque, seal, open } from '../../security/tokens.js'
 import { Fault } from '../../core/errors.js'
@@ -15,7 +15,8 @@ const password = z.string().min(10, 'Use at least 10 characters').max(128)
 const credentials = z.object({ email, password })
 const token = z.string().regex(/^[a-f0-9]{64}$/)
 const accessMs = env.JWT_ACCESS_MINUTES * 60000,
-  refreshMs = env.JWT_REFRESH_DAYS * 86400000
+  refreshMs = env.JWT_REFRESH_DAYS * 86400000,
+  adminRefreshMs = 24 * 3600000
 const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: production, path: '/' }
 function clear(res: Response) {
   res.clearCookie('access', cookie)
@@ -37,9 +38,10 @@ function profile(user: Account) {
   }
 }
 async function issue(req: Request, res: Response, user: Account, sid = opaque(), previous?: string) {
-  const data = { sid, sub: user.id }
-  const refresh = await seal('refresh', data, refreshMs)
-  const update = { hash: hash(refresh), updated: new Date(), expires: new Date(Date.now() + refreshMs) }
+  const ttl = user.role === 'admin' ? adminRefreshMs : refreshMs
+  const data = { sid, sub: user.id, tv: user.tokenVersion ?? 0 }
+  const refresh = await seal('refresh', data, ttl)
+  const update = { hash: hash(refresh), updated: new Date(), expires: new Date(Date.now() + ttl) }
   if (previous) {
     const changed = await Session.updateOne(
       { _id: sid, owner: user.id, hash: hash(previous), expires: { $gt: new Date() } },
@@ -58,7 +60,7 @@ async function issue(req: Request, res: Response, user: Account, sid = opaque(),
       agent: req.get('user-agent')?.slice(0, 150),
     })
   res.cookie('access', await seal('access', data, accessMs), { ...cookie, maxAge: accessMs })
-  res.cookie('refresh', refresh, { ...cookie, maxAge: refreshMs }).json(profile(user))
+  res.cookie('refresh', refresh, { ...cookie, maxAge: ttl }).json(profile(user))
 }
 async function challenge(user: Account, kind: 'verify' | 'reset') {
   const raw = opaque(),
@@ -89,31 +91,59 @@ auth.post('/signup', async (req, res) => {
     await challenge(u, 'verify')
     return u
   })
+  await AuditLog.create({ actor: user.id, action: 'signup', target: user.id, meta: { email: user.email } }).catch(() => null)
   await issue(req, res, user)
 })
 const dummy = argon2.hash(opaque())
+const loginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254)
+    .transform((v) => (v === 'admin' ? 'admin@flowpilot.local' : v))
+    .pipe(z.email()),
+  password: z.string().min(1, 'Enter your password').max(128),
+})
 auth.post('/login', async (req, res) => {
-  const data = credentials.parse(req.body)
+  const data = loginSchema.parse(req.body)
   await limit('login:' + data.email, 10, 600)
   const user = await User.findOne({ email: data.email })
   const valid = await argon2.verify(user?.password ?? (await dummy), data.password)
   if (!valid || !user) throw new Fault(401, 'Incorrect email or password', 'CREDENTIALS')
   if (user.disabled) throw new Fault(403, 'Your account has been disabled')
+  user.lastLoginAt = new Date()
+  await User.updateOne({ _id: user.id }, { $set: { lastLoginAt: user.lastLoginAt } })
+  await AuditLog.create({ actor: user.id, action: 'login', target: user.id }).catch(() => null)
   await issue(req, res, user)
 })
 auth.post('/refresh', async (req, res) => {
-  const { sub, sid } = await open('refresh', req.cookies.refresh)
+  const { sub, sid, tv } = await open('refresh', req.cookies.refresh)
   const user = await User.findById(sub)
-  if (!user || user.disabled) {
+  if (!user || user.disabled || (typeof tv === 'number' && tv !== (user.tokenVersion ?? 0))) {
     clear(res)
     throw new Fault(401, 'Session no longer available', 'EXPIRED')
   }
   await issue(req, res, user, String(sid), req.cookies.refresh)
 })
 auth.post('/logout', async (req, res) => {
+  const seen = new Set<string>()
   for (const name of ['access', 'refresh']) {
     const payload = await open(name, req.cookies[name]).catch(() => null)
-    if (payload) await Session.deleteOne({ _id: String(payload.sid), owner: payload.sub })
+    if (!payload) continue
+    const uid = String(payload.sub)
+    if (seen.has(uid)) continue
+    seen.add(uid)
+    const user = await User.findById(uid).select('role')
+    if (user?.role === 'admin') {
+      // Admin logout revokes every active device session immediately
+      await Session.deleteMany({ owner: uid })
+      await User.updateOne({ _id: uid }, { $inc: { tokenVersion: 1 } })
+      await AuditLog.create({ actor: uid, action: 'logout_all_devices', target: uid }).catch(() => null)
+    } else {
+      await Session.deleteOne({ _id: String(payload.sid), owner: uid })
+      await AuditLog.create({ actor: uid, action: 'logout', target: uid }).catch(() => null)
+    }
   }
   clear(res)
   res.json({ ok: true })

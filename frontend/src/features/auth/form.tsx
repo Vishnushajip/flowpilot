@@ -45,7 +45,13 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         client.setQueryData(['auth', 'auth/me'], result)
         const plan = new URLSearchParams(location.search).get('plan')
         toast(mode === 'signup' ? 'Account created' : 'Signed in')
-        router.replace(plan === 'Pro' || plan === 'Business' ? '/billing' : '/websites')
+        router.replace(
+          plan === 'Pro' || plan === 'Business'
+            ? '/billing'
+            : (result as { role?: string })?.role === 'admin'
+              ? '/admin'
+              : '/websites',
+        )
       } else {
         client.clear()
         history.replaceState(null, '', location.pathname)
@@ -84,10 +90,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
               )}
               {['login', 'signup', 'forgot'].includes(mode) && (
                 <AppTextField
-                  label="Email address"
-                  type="email"
-                  placeholder="you@company.com"
-                  autoComplete="email"
+                  label={mode === 'login' ? 'Email or username' : 'Email address'}
+                  type={mode === 'login' ? 'text' : 'email'}
+                  placeholder={mode === 'login' ? 'you@company.com or admin' : 'you@company.com'}
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
                   {...register('email')}
                   error={errors.email?.message}
                 />
