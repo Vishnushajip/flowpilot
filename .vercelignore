@@ -1,0 +1,12 @@
+.data
+.git
+.github
+tmp
+node_modules
+backend/node_modules
+backend/dist
+backend/.env*
+frontend/node_modules
+frontend/.next
+frontend/test-results
+frontend/.env*
