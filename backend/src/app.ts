@@ -31,15 +31,7 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true })
 })
 if (!production) app.use('/docs', swagger.serve, swagger.setup(spec))
-app.post(
-  '/webhooks/razorpay',
-  express.raw({ type: 'application/json', limit: '128kb' }),
-  async (_req, _res, next) => {
-    await connect()
-    next()
-  },
-  webhook,
-)
+app.post('/webhooks/razorpay', express.raw({ type: 'application/json', limit: '128kb' }), webhook)
 app.post('/jobs/tick', express.text({ type: '*/*', limit: '1kb' }), async (req, res) => {
   const {
     QSTASH_CURRENT_SIGNING_KEY: currentSigningKey,

@@ -24,7 +24,9 @@ export default function Billing() {
     <>
       <div className="between">
         <h1>Billing & plans</h1>
-        <AppBadge>Razorpay test mode</AppBadge>
+        <AppBadge>
+          {me.paymentMode === 'live' ? 'Razorpay · Live payments' : 'Razorpay test mode'}
+        </AppBadge>
       </div>
       <p>
         Paid plans last 30 days. Renew manually after expiry.{' '}
@@ -52,7 +54,12 @@ export default function Billing() {
           detail={
             plan === 'Free'
               ? 'The change is immediate. Extra websites will pause and faster schedules will become daily. No automatic refund.'
-              : 'After test payment, a new 30-day term replaces your current plan. Extra sites will pause if you exceed the new limit.'
+              : (me.paymentMode === 'live'
+                  ? 'You will pay ₹' +
+                    (me.plans[plan].amount / 100).toLocaleString('en-IN') +
+                    ' once through Razorpay. '
+                  : 'This is a test payment. ') +
+                'A new 30-day term replaces your current plan. Extra sites will pause if you exceed the new limit.'
           }
           action={plan === 'Free' ? 'Switch to Free' : 'Continue to checkout'}
           confirm={() => {

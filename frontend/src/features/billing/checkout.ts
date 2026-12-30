@@ -35,7 +35,7 @@ export async function pay(plan: Plan, me: Me) {
     const checkout = new Razorpay({
       ...order,
       name: 'FlowPilot',
-      description: plan + ' · 30 days (test)',
+      description: plan + ' · 30 days' + (order.key.startsWith('rzp_test_') ? ' (test)' : ''),
       prefill: { email: me.email, name: me.name },
       theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() },
       handler: (result: unknown) => {

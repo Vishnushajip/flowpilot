@@ -34,7 +34,7 @@ export async function schedule() {
       await Run.create({ _id: id, site: site.id, url: site.url, owner: site.owner })
       await enqueue('audit', id, plan === 'Business' ? 2 : 1)
     })
-  await enqueue('billing', String(Math.floor(Date.now() / 300000)), 3)
+  if (env.DATABASE_URL) await enqueue('billing', String(Math.floor(Date.now() / 300000)), 3)
   await Session.deleteMany({ expires: { $lte: now } })
 }
 async function execute(job: Task) {

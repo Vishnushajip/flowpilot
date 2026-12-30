@@ -21,7 +21,7 @@ export async function send(payload: string, id: string) {
   })
   await smtp.sendMail({
     to,
-    from: env.SMTP_FROM_EMAIL || env.SMTP_USER,
+    from: { name: env.SMTP_FROM_NAME, address: env.SMTP_FROM_EMAIL || env.SMTP_USER! },
     subject,
     messageId: '<' + id + '@flowpilot.local>',
     text: body + ' ' + (link || ''),

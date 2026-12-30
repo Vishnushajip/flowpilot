@@ -7,6 +7,7 @@ export type Me = {
   until?: string
   verified: boolean
   mailReady: boolean
+  paymentMode: 'test' | 'live'
   role: 'user' | 'admin'
   plans: Record<Plan, { limit: number | null; amount: number; minimum: number }>
 }

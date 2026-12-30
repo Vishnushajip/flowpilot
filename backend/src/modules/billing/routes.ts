@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express'
 import { z } from 'zod'
-import { sql } from '../../database/store.js'
+import { connect, sql } from '../../database/store.js'
 import { actor, admin, limit } from '../../middlewares/access.js'
 import { Fault } from '../../core/errors.js'
 import { payment, refund, razor, verify } from '../../integrations/razorpay.js'
@@ -9,6 +9,11 @@ import { hash } from '../../security/tokens.js'
 import { checkout, cancel, syncPayment, processRefund } from './service.js'
 import { page } from '../sites/routes.js'
 export const billing = Router()
+billing.use((_req, _res, next) => {
+  if (!env.DATABASE_URL)
+    throw new Fault(503, 'Billing is temporarily unavailable. No payment was taken.')
+  next()
+})
 billing.get('/', async (req, res) => {
   const p = page.parse(req.query.page)
   const where = actor(res).role === 'admin' && req.query.all === '1' ? {} : { owner: actor(res).id }
@@ -79,10 +84,24 @@ billing.post('/refund', admin, async (req, res) => {
 export const webhook: RequestHandler = async (req, res) => {
   if (!Buffer.isBuffer(req.body)) throw new Fault(400, 'Expected a JSON webhook')
   verify(req.body, req.get('x-razorpay-signature') || '', env.RAZORPAY_WEBHOOK_SECRET)
+  if (!env.DATABASE_URL) throw new Fault(503, 'Billing unavailable')
+  await connect()
   const id = 'event:' + hash(req.body)
   const { event, payload } = JSON.parse(req.body.toString('utf8'))
-  if (['payment.captured', 'payment.failed', 'order.paid', 'payment.refunded'].includes(event))
-    await syncPayment(payment.parse(payload.payment.entity), id)
+  if (['payment.captured', 'payment.failed', 'order.paid', 'payment.refunded'].includes(event)) {
+    const entity = payload?.payment?.entity
+    // The merchant may also receive payments for other applications.
+    if (!entity?.order_id) return void res.json({ ok: true })
+    const reported = payment.parse(entity)
+    if (env.RAZORPAY_MODE === 'live') {
+      const known = await sql.payment.findUnique({ where: { orderId: reported.order_id } })
+      if (!known) return void res.json({ ok: true })
+      const confirmed = await razor('payments/' + reported.id, payment)
+      if (confirmed.id !== reported.id || confirmed.order_id !== reported.order_id)
+        throw new Fault(409, 'Payment does not match the webhook order')
+      await syncPayment(confirmed, id)
+    } else await syncPayment(reported, id)
+  }
   if (event === 'refund.processed') {
     const item = refund.parse(payload.refund.entity)
     const row = await sql.payment.findFirst({ where: { paymentId: item.payment_id } })

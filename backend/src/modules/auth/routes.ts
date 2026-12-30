@@ -32,6 +32,7 @@ function profile(user: Account) {
     until: user.until,
     plans,
     mailReady: configured,
+    paymentMode: env.RAZORPAY_MODE,
   }
 }
 async function issue(req: Request, res: Response, user: Account, sid = opaque(), previous?: string) {

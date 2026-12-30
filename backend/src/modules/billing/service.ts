@@ -63,11 +63,7 @@ export async function project(owner: string) {
       body:
         plan === 'Free'
           ? 'Your account has moved to Free. Extra sites are paused.'
-          : 'Your ' +
-            plan +
-            ' test plan is active until ' +
-            state.until?.toISOString().slice(0, 10) +
-            '.',
+          : 'Your ' + plan + ' plan is active until ' + state.until?.toISOString().slice(0, 10) + '.',
     })
   })
   await sql.subscription.updateMany({
@@ -161,7 +157,7 @@ export async function syncPayment(p: z.infer<typeof payment>, eventId: string) {
       await mail('failed:' + p.id, {
         to: u.email,
         subject: 'Payment failed',
-        body: 'Razorpay could not complete your test payment. Review your billing history before retrying.',
+        body: 'Razorpay could not complete your payment. Review your billing history before retrying.',
       })
   }
 }

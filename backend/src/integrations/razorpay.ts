@@ -24,7 +24,7 @@ export const refund = z.object({
 })
 export async function razor<T>(path: string, schema: z.ZodType<T>, body?: object) {
   if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET)
-    throw new Fault(503, 'Configure Razorpay test credentials')
+    throw new Fault(503, 'Razorpay checkout is not configured')
   const authorization =
     'Basic ' + Buffer.from(env.RAZORPAY_KEY_ID + ':' + env.RAZORPAY_KEY_SECRET).toString('base64')
   const response = await fetch('https://api.razorpay.com/v1/' + path, {
