@@ -7,11 +7,13 @@ import {
   Site,
   Run,
   Job,
+  PlanConfig,
   transaction,
 } from '../../database/store.js'
 import { actor } from '../../middlewares/access.js'
 import { Fault } from '../../core/errors.js'
 import { applyLimits } from '../sites/service.js'
+import { getPlans, invalidatePlansCache } from '../plans/service.js'
 import { objectId, page, search } from '../sites/routes.js'
 
 export const panel = Router()
@@ -209,4 +211,42 @@ panel.post('/retry', async (req, res) => {
     throw new Fault(409, 'Job is no longer failed')
   await AuditLog.create({ actor: actor(res).id, action: 'job_retry', target: id }).catch(() => null)
   res.json({ ok: true })
+})
+
+panel.get('/plans', async (_req, res) => {
+  res.json({ items: await getPlans(true) })
+})
+
+panel.patch('/plans/:id', async (req, res) => {
+  const id = z.enum(['Free', 'Pro', 'Business']).parse(req.params.id)
+  const body = z
+    .object({
+      name: z.string().trim().min(2).max(40).optional(),
+      description: z.string().trim().max(200).optional(),
+      amount: z.number().int().min(0).max(100000000).optional(),
+      features: z.array(z.string().trim().min(1).max(120)).min(1).max(12).optional(),
+    })
+    .refine((v) => Object.keys(v).length > 0, 'Provide at least one change')
+    .parse(req.body)
+
+  await getPlans(true)
+  const existing = await PlanConfig.findById(id).lean()
+  const updated = await PlanConfig.findOneAndUpdate(
+    { _id: id },
+    { $set: body },
+    { returnDocument: 'after' },
+  ).lean()
+  await invalidatePlansCache()
+  await AuditLog.create({
+    actor: actor(res).id,
+    action: 'plan_config_update',
+    target: id,
+    meta: {
+      plan: id,
+      oldAmount: existing?.amount ?? 0,
+      newAmount: updated?.amount ?? 0,
+      name: updated?.name ?? id,
+    },
+  }).catch(() => null)
+  res.json({ ok: true, plan: updated })
 })

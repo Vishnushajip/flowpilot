@@ -1,15 +1,16 @@
 import { z } from 'zod'
 import { payment, razor, refund } from '../../integrations/razorpay.js'
-import { Payment, Subscription, BillingEvent, User, transaction } from '../../database/store.js'
+import { Payment, Subscription, BillingEvent, AuditLog, User, transaction } from '../../database/store.js'
 import { Fault } from '../../core/errors.js'
-import { plans, type Plan } from '../../core/plans.js'
+import { type Plan } from '../../core/plans.js'
+import { getPlanAmount } from '../plans/service.js'
 import { applyLimits } from '../sites/service.js'
 import { mail } from '../../queues/enqueue.js'
 
 const day = 86400000
 
 export async function checkout(owner: string, plan: 'Pro' | 'Business') {
-  const amount = plans[plan].amount
+  const amount = await getPlanAmount(plan)
   let row = await Payment.findOne({ activeKey: owner })
   if (!row) {
     try {
@@ -146,7 +147,7 @@ export async function syncPayment(p: z.infer<typeof payment>, eventId: string) {
           { _id: row._id, status: { $ne: 'REFUNDED' } },
           { $set: { status: 'REFUNDED', paymentId: p.id }, $unset: { activeKey: 1 } },
         )
-        if (changed.modifiedCount)
+        if (changed.modifiedCount) {
           await Subscription.updateOne(
             { _id: row.owner, payment: String(row._id) },
             {
@@ -154,17 +155,37 @@ export async function syncPayment(p: z.infer<typeof payment>, eventId: string) {
               $inc: { revision: 1 },
             },
           )
+          await AuditLog.create({
+            actor: 'razorpay',
+            action: 'payment_refunded',
+            target: row.owner,
+            meta: { plan: row.plan, amount: row.amount, orderId: row.orderId },
+          })
+        }
       } else if (failed) {
-        await Payment.updateOne(
+        const failedRes = await Payment.updateOne(
           { _id: row._id, status: 'PENDING' },
           { $set: { status: 'FAILED' }, $unset: { activeKey: 1 } },
         )
+        if (failedRes.modifiedCount)
+          await AuditLog.create({
+            actor: 'razorpay',
+            action: 'payment_failed',
+            target: row.owner,
+            meta: { plan: row.plan, amount: row.amount, orderId: row.orderId },
+          })
       } else {
         const updated = await Payment.updateOne(
           { _id: row._id, status: { $in: ['PENDING', 'FAILED', 'VOID'] } },
           { $set: { status: 'PAID', paymentId: p.id }, $unset: { activeKey: 1 } },
         )
         if (!updated.modifiedCount) return
+        await AuditLog.create({
+          actor: 'razorpay',
+          action: 'payment_captured',
+          target: row.owner,
+          meta: { plan: row.plan, amount: row.amount, orderId: row.orderId },
+        })
         const later = await Payment.findOne({
           owner: row.owner,
           createdAt: { $gt: row.createdAt },

@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express'
 import { z } from 'zod'
-import { connect, Payment } from '../../database/store.js'
+import { connect, Payment, AuditLog } from '../../database/store.js'
 import { actor, admin, limit } from '../../middlewares/access.js'
 import { Fault } from '../../core/errors.js'
 import { payment, refund, razor, verify } from '../../integrations/razorpay.js'
@@ -30,6 +30,12 @@ billing.post('/orders', async (req, res) => {
   const plan = z.enum(['Pro', 'Business']).parse(req.body?.plan)
   if (user.plan === plan) throw new Fault(409, 'This plan is active')
   const row = await checkout(user.id, plan)
+  await AuditLog.create({
+    actor: user.id,
+    action: 'payment_order_created',
+    target: user.id,
+    meta: { plan, amount: row.amount, orderId: row.orderId },
+  }).catch(() => null)
   res.json({
     key: env.RAZORPAY_KEY_ID,
     order_id: row.orderId,
@@ -58,22 +64,39 @@ billing.post('/verify', async (req, res) => {
   )
     throw new Fault(409, 'Payment has not been confirmed. Check billing history.')
   await syncPayment(p, 'checkout:' + p.id)
+  await AuditLog.create({
+    actor: actor(res).id,
+    action: 'payment_verified',
+    target: actor(res).id,
+    meta: { plan: row.plan, amount: row.amount, orderId: row.orderId },
+  }).catch(() => null)
   res.json({ ok: true })
 })
 
 billing.post('/cancel', async (_req, res) => {
-  await cancel(actor(res).id)
+  const uid = actor(res).id
+  await cancel(uid)
+  await AuditLog.create({ actor: uid, action: 'subscription_cancelled', target: uid }).catch(() => null)
   res.json({ ok: true })
 })
 
 billing.post('/check', async (req, res) => {
   const owner = actor(res).id
-  const orderId = z.string().regex(/^order_\w+$/).parse(req.body?.orderId)
+  const orderId = z
+    .string()
+    .regex(/^order_\w+$/)
+    .parse(req.body?.orderId)
   await limit('check-order:' + owner, 12, 600)
   const row = await Payment.findOne({ orderId, owner })
   if (!row) throw new Fault(404, 'Order not found')
   if (row.status === 'PENDING' || row.status === 'FAILED') await checkOrder(orderId)
   const fresh = await Payment.findById(row._id).orFail()
+  await AuditLog.create({
+    actor: owner,
+    action: 'payment_retry_check',
+    target: owner,
+    meta: { orderId, status: fresh.status, amount: fresh.amount },
+  }).catch(() => null)
   res.json({ status: fresh.status })
 })
 
@@ -85,15 +108,18 @@ billing.post('/dismiss', async (req, res) => {
   )
   if (!result.modifiedCount)
     throw new Fault(409, 'Order is no longer pending. Refresh payment history.')
+  await AuditLog.create({
+    actor: actor(res).id,
+    action: 'payment_dismissed',
+    target: actor(res).id,
+    meta: { paymentId: id },
+  }).catch(() => null)
   res.json({ ok: true })
 })
 
 billing.post('/refund', admin, async (req, res) => {
   const id = z.uuid().parse(req.body?.id)
-  const result = await Payment.updateOne(
-    { _id: id, status: 'PAID' },
-    { $set: { status: 'REFUNDING' } },
-  )
+  const result = await Payment.updateOne({ _id: id, status: 'PAID' }, { $set: { status: 'REFUNDING' } })
   if (!result.modifiedCount) throw new Fault(409, 'Payment is not eligible for a refund')
   await processRefund(id)
   res.json({ ok: true })

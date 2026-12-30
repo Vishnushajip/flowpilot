@@ -1,41 +1,84 @@
+'use client'
+
+import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { AppButton, AppCard, AppBadge } from '@/core/components/controls'
+import { api } from '@/core/services/api'
 import type { Plan, Me } from '@/core/types/models'
-const defaults = {
-  Free: { amount: 0, minimum: 1440, limit: 1 },
-  Pro: { amount: 49900, minimum: 60, limit: 10 },
-  Business: { amount: 149900, minimum: 15, limit: null },
+
+export type PlanDetail = {
+  id: Plan
+  name: string
+  description: string
+  amount: number
+  limit: number | null
+  minimum: number
+  features: string[]
 }
+
+const defaults: PlanDetail[] = [
+  {
+    id: 'Free',
+    name: 'Free',
+    description: 'Essential daily monitoring for a single website.',
+    amount: 0,
+    minimum: 1440,
+    limit: 1,
+    features: ['1 website', 'Daily audits', 'Detailed health reports'],
+  },
+  {
+    id: 'Pro',
+    name: 'Pro',
+    description: 'Automated hourly audits with AI-powered fixes.',
+    amount: 49900,
+    minimum: 60,
+    limit: 10,
+    features: ['10 websites', 'Hourly audits', 'Detailed health reports', 'AI suggestions'],
+  },
+  {
+    id: 'Business',
+    name: 'Business',
+    description: 'Unlimited monitoring with priority audit execution.',
+    amount: 149900,
+    minimum: 15,
+    limit: null,
+    features: [
+      'Unlimited websites',
+      'Audits every 15 minutes',
+      'Detailed health reports',
+      'AI suggestions',
+      'Priority queue',
+    ],
+  },
+]
+
 export function Plans({ me, choose, busy }: { me?: Me; choose?: (plan: Plan) => void; busy?: Plan }) {
-  const plans = me?.plans || defaults
+  const remote = useQuery({
+    queryKey: ['plans'],
+    queryFn: () => api<{ items: PlanDetail[] }>('plans'),
+    staleTime: 60000,
+  })
+  const list = remote.data?.items?.length ? remote.data.items : defaults
+
   return (
     <div className="columns">
-      {(Object.keys(plans) as Plan[]).map((plan) => {
-        const { amount, minimum, limit } = plans[plan]
+      {list.map((p) => {
+        const plan = p.id
         return (
           <AppCard key={plan} className={'plan ' + (plan === 'Pro' ? 'popular' : '')}>
             <div className="between">
-              <h2>{plan}</h2>
+              <h2>{p.name}</h2>
               {me?.plan === plan ? (
                 <AppBadge tone="mint">Current</AppBadge>
               ) : (
                 plan === 'Pro' && <AppBadge>Popular</AppBadge>
               )}
             </div>
+            {p.description && <p className="text-sm">{p.description}</p>}
             <p className="price">
-              <strong>₹{amount / 100}</strong> / 30 days
+              <strong>₹{p.amount / 100}</strong> / 30 days
             </p>
-            {[
-              limit ? limit + ' website' + (limit > 1 ? 's' : '') : 'Unlimited websites',
-              minimum === 1440
-                ? 'Daily audits'
-                : minimum === 60
-                  ? 'Hourly audits'
-                  : 'Audits every 15 minutes',
-              'Detailed health reports',
-              ...(amount ? ['AI suggestions'] : []),
-              ...(plan === 'Business' ? ['Priority queue'] : []),
-            ].map((item) => (
+            {p.features.map((item) => (
               <p className="row" key={item}>
                 <Check />
                 {item}
@@ -52,10 +95,10 @@ export function Plans({ me, choose, busy }: { me?: Me; choose?: (plan: Plan) => 
               {me?.plan === plan
                 ? 'Your plan'
                 : me
-                  ? 'Switch to ' + plan
+                  ? 'Switch to ' + p.name
                   : plan === 'Free'
                     ? 'Start free'
-                    : 'Choose ' + plan}
+                    : 'Choose ' + p.name}
             </AppButton>
           </AppCard>
         )

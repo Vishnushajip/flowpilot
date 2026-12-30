@@ -188,3 +188,19 @@ export const BillingEvent = model(
     received: now,
   }),
 )
+
+export const PlanConfig = model(
+  'PlanConfig',
+  new Schema(
+    {
+      _id: { type: String, enum: ['Free', 'Pro', 'Business'], required: true },
+      name: required,
+      description: { type: String, default: '' },
+      amount: { type: Number, required: true, min: 0 },
+      limit: { type: Number, default: null },
+      minimum: { type: Number, required: true },
+      features: { type: [String], default: [] },
+    },
+    { timestamps: true },
+  ),
+)

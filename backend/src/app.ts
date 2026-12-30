@@ -13,6 +13,7 @@ import { auth } from './modules/auth/routes.js'
 import { sites } from './modules/sites/routes.js'
 import { panel } from './modules/admin/routes.js'
 import { billing, webhook } from './modules/billing/routes.js'
+import { getPlans } from './modules/plans/service.js'
 import swagger from 'swagger-ui-express'
 import { spec } from './core/openapi.js'
 const app = express()
@@ -70,6 +71,10 @@ app.use(
   },
   express.json({ limit: '16kb' }),
 )
+app.get('/v1/plans', async (_req, res) => {
+  await connect()
+  res.json({ items: await getPlans() })
+})
 app.use('/v1/auth', auth)
 app.use('/v1/sites', authorize, sites)
 app.use('/v1/billing', authorize, billing)

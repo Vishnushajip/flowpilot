@@ -17,14 +17,19 @@ import {
   ChevronRight,
   Menu,
   X,
+  Pencil,
+  Tag,
+  Check,
 } from 'lucide-react'
 import {
   AppBadge,
   AppCard,
   AppButton,
   AppDropdown,
+  AppTextField,
   AppSearchField,
   AppPagination,
+  AppDialog,
   AppConfirmationDialog,
   AppIconButton,
 } from '@/core/components/controls'
@@ -37,7 +42,18 @@ import { toast } from '@/stores/ui'
 import type { List, Plan } from '@/core/types/models'
 import { History } from '@/features/billing/history'
 
-type Tab = 'overview' | 'users' | 'activity' | 'jobs' | 'payments'
+type Tab = 'overview' | 'users' | 'plans' | 'activity' | 'jobs' | 'payments'
+
+type PlanDetail = {
+  id: Plan
+  name: string
+  description: string
+  amount: number
+  limit: number | null
+  minimum: number
+  features: string[]
+  updatedAt?: string
+}
 
 type UserRow = {
   _id: string
@@ -92,6 +108,7 @@ type ConfirmAction =
 const NAV_ITEMS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
+  { id: 'plans', label: 'Plans', icon: Tag },
   { id: 'activity', label: 'Activity log', icon: Activity },
   { id: 'jobs', label: 'Background jobs', icon: Cpu },
   { id: 'payments', label: 'Payments', icon: Wallet },
@@ -128,6 +145,11 @@ function fmtRelative(value?: string) {
 function fmtMeta(meta?: Record<string, unknown>) {
   if (!meta) return ''
   if (meta.oldPlan && meta.newPlan) return `${String(meta.oldPlan)} → ${String(meta.newPlan)}`
+  if (typeof meta.oldAmount === 'number' && typeof meta.newAmount === 'number')
+    return `${String(meta.plan || '')}: ₹${meta.oldAmount / 100} → ₹${meta.newAmount / 100}`
+  if (typeof meta.amount === 'number' && meta.plan)
+    return `${String(meta.plan)} · ₹${meta.amount / 100}${meta.orderId ? ' · ' + String(meta.orderId) : ''}`
+  if (meta.orderId && meta.status) return `${String(meta.orderId)} · ${String(meta.status)}`
   if (typeof meta.revokedSessions === 'number') return `${meta.revokedSessions} session(s) revoked`
   if (meta.url) return String(meta.url)
   if (meta.email) return String(meta.email)
@@ -147,6 +169,11 @@ export default function Admin() {
   const [logAction, setLogAction] = useState('all')
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null)
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
+  const [editingPlan, setEditingPlan] = useState<PlanDetail | null>(null)
+  const [planName, setPlanName] = useState('')
+  const [planPrice, setPlanPrice] = useState('')
+  const [planDesc, setPlanDesc] = useState('')
+  const [planFeatures, setPlanFeatures] = useState('')
 
   const query = new URLSearchParams()
   if (f.text.trim()) query.set('q', f.text.trim())
@@ -164,6 +191,34 @@ export default function Admin() {
     allowed ? 30000 : undefined,
   )
   const jobs = useData<Jobs>('admin/jobs', allowed ? 30000 : undefined)
+  const planList = useData<{ items: PlanDetail[] }>('admin/plans', allowed ? 60000 : undefined)
+
+  const savePlan = useMutation({
+    mutationFn: (payload: { id: Plan; name: string; description: string; amount: number; features: string[] }) =>
+      api(`admin/plans/${payload.id}`, 'PATCH', {
+        name: payload.name,
+        description: payload.description,
+        amount: payload.amount,
+        features: payload.features,
+      }),
+    onSuccess: async () => {
+      setEditingPlan(null)
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['admin'] }),
+        client.invalidateQueries({ queryKey: ['plans'] }),
+      ])
+      toast('Plan updated and cache refreshed')
+    },
+    onError: (e) => toast(e.message, true),
+  })
+
+  const openEditPlan = (p: PlanDetail) => {
+    setEditingPlan(p)
+    setPlanName(p.name)
+    setPlanPrice(String(p.amount / 100))
+    setPlanDesc(p.description)
+    setPlanFeatures(p.features.join('\n'))
+  }
 
   const invalidateAll = () => client.invalidateQueries({ queryKey: ['admin'] })
 
@@ -373,7 +428,8 @@ export default function Admin() {
               <p className="text-sm">
                 {tab === 'overview' && 'Platform summary and recent audit activity.'}
                 {tab === 'users' && 'Search, filter, inspect, and manage customer accounts.'}
-                {tab === 'activity' && 'Complete audit trail of user and administrator actions.'}
+                {tab === 'plans' && 'Edit plan names, pricing, descriptions, and features.'}
+                {tab === 'activity' && 'Complete audit trail of user, payment, and admin actions.'}
                 {tab === 'jobs' && 'Queue health and failed background job retries.'}
                 {tab === 'payments' && 'All orders, captures, failures, and refunds.'}
               </p>
@@ -580,6 +636,51 @@ export default function Admin() {
             </AppCard>
           )}
 
+          {/* PLANS TAB */}
+          {tab === 'plans' && (
+            <>
+              {!planList.data ? (
+                <AppCard>
+                  <AppState
+                    state={planList.error ? 'error' : 'loading'}
+                    error={planList.error}
+                    retry={planList.refetch}
+                  />
+                </AppCard>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  {planList.data.items.map((p) => (
+                    <AppCard key={p.id} className="flex flex-col gap-3">
+                      <div className="between">
+                        <div>
+                          <h2>{p.name}</h2>
+                          <span className="text-xs" style={{ color: 'var(--muted)' }}>
+                            ID: {p.id}
+                          </span>
+                        </div>
+                        <AppIconButton label={'Edit ' + p.name} onClick={() => openEditPlan(p)}>
+                          <Pencil />
+                        </AppIconButton>
+                      </div>
+                      <p className="text-sm">{p.description}</p>
+                      <p className="price">
+                        <strong>₹{p.amount / 100}</strong> / 30 days
+                      </p>
+                      <div className="flex flex-col gap-1.5">
+                        {p.features.map((feat) => (
+                          <p className="row text-sm" key={feat}>
+                            <Check />
+                            {feat}
+                          </p>
+                        ))}
+                      </div>
+                    </AppCard>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
           {/* ACTIVITY LOG TAB */}
           {tab === 'activity' && (
             <AppCard>
@@ -600,7 +701,16 @@ export default function Admin() {
                       { value: 'logout', label: 'Logouts' },
                       { value: 'logout_all_devices', label: 'Admin logout all' },
                       { value: 'force_logout', label: 'Forced logouts' },
-                      { value: 'plan_change', label: 'Plan changes' },
+                      { value: 'plan_change', label: 'User plan changes' },
+                      { value: 'plan_config_update', label: 'Plan edited' },
+                      { value: 'payment_order_created', label: 'Order created' },
+                      { value: 'payment_verified', label: 'Payment verified' },
+                      { value: 'payment_captured', label: 'Payment captured' },
+                      { value: 'payment_failed', label: 'Payment failed' },
+                      { value: 'payment_refunded', label: 'Payment refunded' },
+                      { value: 'payment_dismissed', label: 'Payment dismissed' },
+                      { value: 'payment_retry_check', label: 'Payment retry check' },
+                      { value: 'subscription_cancelled', label: 'Subscription cancelled' },
                       { value: 'disable', label: 'Disables' },
                       { value: 'enable', label: 'Enables' },
                       { value: 'site_create', label: 'Site added' },
@@ -841,6 +951,72 @@ export default function Admin() {
           </div>
         )}
       </AnimatePresence>
+
+      {editingPlan && (
+        <AppDialog title={`Edit ${editingPlan.id} plan`} close={() => setEditingPlan(null)}>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const rupees = Number(planPrice)
+              if (Number.isNaN(rupees) || rupees < 0) return toast('Enter a valid price', true)
+              const features = planFeatures
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean)
+              if (!features.length) return toast('Add at least one bullet point', true)
+              savePlan.mutate({
+                id: editingPlan.id,
+                name: planName.trim(),
+                description: planDesc.trim(),
+                amount: Math.round(rupees * 100),
+                features,
+              })
+            }}
+          >
+            <AppTextField
+              label="Plan name"
+              value={planName}
+              onChange={(e) => setPlanName(e.target.value)}
+              required
+            />
+            <AppTextField
+              label="Price (₹ / 30 days)"
+              type="number"
+              min="0"
+              step="1"
+              value={planPrice}
+              onChange={(e) => setPlanPrice(e.target.value)}
+              required
+            />
+            <AppTextField
+              label="Description"
+              value={planDesc}
+              onChange={(e) => setPlanDesc(e.target.value)}
+            />
+            <div className="field">
+              <label htmlFor="plan-features">Bullet points (one per line)</label>
+              <div className="input" style={{ height: 'auto', padding: '10px 12px' }}>
+                <textarea
+                  id="plan-features"
+                  rows={5}
+                  value={planFeatures}
+                  onChange={(e) => setPlanFeatures(e.target.value)}
+                  className="w-full resize-y bg-transparent text-sm outline-none"
+                />
+              </div>
+            </div>
+            <div className="row justify-end gap-2">
+              <AppButton variant="outline" onClick={() => setEditingPlan(null)}>
+                Cancel
+              </AppButton>
+              <AppButton type="submit" busy={savePlan.isPending}>
+                Save plan
+              </AppButton>
+            </div>
+          </form>
+        </AppDialog>
+      )}
 
       {confirm && (
         <AppConfirmationDialog
