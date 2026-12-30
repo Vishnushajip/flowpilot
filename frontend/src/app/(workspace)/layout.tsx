@@ -85,7 +85,7 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
     <>
       <div className="workspace">
         <header className="between">
-          <Brand />
+          <Brand href="/websites" />
           <nav className="row">
             {nav.map(([href, label, Icon]) => (
               <AppButton

@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
@@ -30,6 +30,20 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     client = useQueryClient()
   const [done, setDone] = useState('')
   const [signingIn, setSigningIn] = useState(false)
+
+  useEffect(() => {
+    if (mode !== 'login' && mode !== 'signup') return
+    let active = true
+    api<{ role?: string }>('auth/me')
+      .then((user) => {
+        if (!active || !user) return
+        router.replace(user.role === 'admin' ? '/admin' : '/websites')
+      })
+      .catch(() => null)
+    return () => {
+      active = false
+    }
+  }, [mode, router])
   const {
     register,
     handleSubmit,

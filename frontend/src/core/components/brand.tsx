@@ -13,7 +13,7 @@ export function Plane({ className = '' }: { className?: string }) {
     </svg>
   )
 }
-export function Brand({ decorative = false }: { decorative?: boolean }) {
+export function Brand({ decorative = false, href = '/' }: { decorative?: boolean; href?: string }) {
   const mark = (
     <>
       <Plane />
@@ -23,7 +23,7 @@ export function Brand({ decorative = false }: { decorative?: boolean }) {
   return decorative ? (
     <span className="brand">{mark}</span>
   ) : (
-    <Link href="/" className="brand">
+    <Link href={href} className="brand">
       {mark}
     </Link>
   )
