@@ -4,14 +4,18 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import {
+  LayoutDashboard,
   Users,
   ShieldCheck,
   Globe,
   Activity,
+  Cpu,
+  Wallet,
   LogOut,
   UserX,
   RefreshCw,
   ChevronRight,
+  Menu,
   X,
 } from 'lucide-react'
 import {
@@ -25,11 +29,14 @@ import {
   AppIconButton,
 } from '@/core/components/controls'
 import { AppState } from '@/core/components/feedback'
+import { Brand } from '@/core/components/brand'
 import { useData, useSearch, useOptimistic, useMe } from '@/core/hooks/data'
 import { api } from '@/core/services/api'
 import { toast } from '@/stores/ui'
 import type { List, Plan } from '@/core/types/models'
 import { History } from '@/features/billing/history'
+
+type Tab = 'overview' | 'users' | 'activity' | 'jobs' | 'payments'
 
 type UserRow = {
   _id: string
@@ -81,6 +88,14 @@ type ConfirmAction =
   | { kind: 'logout'; user: UserRow }
   | { kind: 'plan'; user: UserRow; plan: Plan }
 
+const NAV_ITEMS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'users', label: 'Users', icon: Users },
+  { id: 'activity', label: 'Activity log', icon: Activity },
+  { id: 'jobs', label: 'Background jobs', icon: Cpu },
+  { id: 'payments', label: 'Payments', icon: Wallet },
+]
+
 function initials(name?: string, email?: string) {
   const source = (name || email || 'U').trim()
   const parts = source.split(/\s+/).filter(Boolean)
@@ -111,6 +126,8 @@ export default function Admin() {
   const me = useMe()
   const client = useQueryClient()
   const f = useSearch()
+  const [tab, setTab] = useState<Tab>('overview')
+  const [mobileMenu, setMobileMenu] = useState(false)
   const [roleFilter, setRoleFilter] = useState('all')
   const [planFilter, setPlanFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -216,299 +233,450 @@ export default function Admin() {
     setConfirm(null)
   }
 
-  return (
-    <main className="content stack enter">
-      <div className="between gap-3">
-        <div>
-          <h1>Administration</h1>
-          <p className="text-sm">Manage users, plans, sessions, jobs, and activity.</p>
-        </div>
-        <div className="row wrap">
-          <AppButton variant="outline" onClick={() => invalidateAll()}>
-            <RefreshCw /> Refresh
-          </AppButton>
-          <AppButton
-            variant="danger"
-            busy={selfLogout.isPending}
-            onClick={() => selfLogout.mutate()}
-          >
-            <LogOut /> Logout
-          </AppButton>
-        </div>
-      </div>
-
-      {/* Overview KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <AppCard>
-          <div className="between">
-            <p className="text-xs font-semibold uppercase tracking-wide">Total users</p>
-            <Users />
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between p-4">
+      <div className="flex flex-col gap-6">
+        <div className="between px-2 pt-1">
+          <div className="row gap-2">
+            <Brand decorative />
+            <AppBadge tone="cream">Admin</AppBadge>
           </div>
-          <h2 className="mt-2 text-2xl">{overview.data?.totalUsers ?? '—'}</h2>
-          <p className="mt-1 text-xs">
-            {overview.data
-              ? `${overview.data.activeUsers} active · ${overview.data.disabledUsers} disabled`
-              : 'Loading…'}
-          </p>
-        </AppCard>
-        <AppCard>
-          <div className="between">
-            <p className="text-xs font-semibold uppercase tracking-wide">By plan</p>
-            <ShieldCheck />
-          </div>
-          <div className="row wrap mt-3">
-            <AppBadge>Free · {overview.data?.plans.Free ?? 0}</AppBadge>
-            <AppBadge tone="cream">Pro · {overview.data?.plans.Pro ?? 0}</AppBadge>
-            <AppBadge tone="mint">Business · {overview.data?.plans.Business ?? 0}</AppBadge>
-          </div>
-        </AppCard>
-        <AppCard>
-          <div className="between">
-            <p className="text-xs font-semibold uppercase tracking-wide">Tracked websites</p>
-            <Globe />
-          </div>
-          <h2 className="mt-2 text-2xl">{overview.data?.totalSites ?? '—'}</h2>
-          <p className="mt-1 text-xs">Across all accounts</p>
-        </AppCard>
-        <AppCard>
-          <div className="between">
-            <p className="text-xs font-semibold uppercase tracking-wide">Recent runs</p>
-            <Activity />
-          </div>
-          <h2 className="mt-2 text-2xl">{overview.data?.recentRuns.length ?? '—'}</h2>
-          <p className="mt-1 text-xs">Latest audit executions</p>
-        </AppCard>
-      </div>
-
-      {/* User Management List View */}
-      <AppCard>
-        <div className="between mb-4">
-          <h2>Users ({users.data?.total ?? 0})</h2>
-          <p className="text-xs">Select a user to view details and manage access</p>
+          <span className="lg:hidden">
+            <AppIconButton label="Close sidebar" onClick={() => setMobileMenu(false)}>
+              <X />
+            </AppIconButton>
+          </span>
         </div>
 
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col justify-end">
-            <AppSearchField label="Search name or email" value={f.text} change={f.setText} />
-          </div>
-          <AppDropdown
-            label="Role"
-            value={roleFilter}
-            onChange={(e) => {
-              setRoleFilter(e.target.value)
-              f.setPage(1)
-            }}
-            options={[
-              { value: 'all', label: 'All roles' },
-              { value: 'user', label: 'User' },
-              { value: 'admin', label: 'Admin' },
-            ]}
-          />
-          <AppDropdown
-            label="Plan"
-            value={planFilter}
-            onChange={(e) => {
-              setPlanFilter(e.target.value)
-              f.setPage(1)
-            }}
-            options={[
-              { value: 'all', label: 'All plans' },
-              { value: 'Free', label: 'Free' },
-              { value: 'Pro', label: 'Pro' },
-              { value: 'Business', label: 'Business' },
-            ]}
-          />
-          <AppDropdown
-            label="Status"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value)
-              f.setPage(1)
-            }}
-            options={[
-              { value: 'all', label: 'All statuses' },
-              { value: 'active', label: 'Active' },
-              { value: 'disabled', label: 'Disabled' },
-            ]}
-          />
-        </div>
-
-        {!users.data ? (
-          <AppState
-            state={users.error ? 'error' : 'searching'}
-            error={users.error}
-            retry={users.refetch}
-          />
-        ) : users.data.items.length ? (
-          <div className="flex flex-col gap-2.5">
-            {users.data.items.map((u) => (
+        <nav className="flex flex-col gap-1.5" aria-label="Admin sections">
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id
+            return (
               <button
-                key={u._id}
+                key={id}
                 type="button"
-                onClick={() => setSelectedUser(u)}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors hover:border-[var(--accent)]"
-                style={{ background: 'var(--canvas)', borderColor: 'var(--line)' }}
+                onClick={() => {
+                  setTab(id)
+                  setMobileMenu(false)
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors"
+                style={{
+                  background: active ? 'var(--lavender)' : 'transparent',
+                  color: active ? 'var(--brand)' : 'var(--ink)',
+                }}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                    style={{
-                      background: u.role === 'admin' ? 'var(--ink)' : 'var(--lavender)',
-                      color: u.role === 'admin' ? 'var(--paper)' : 'var(--brand)',
-                    }}
-                  >
-                    {initials(u.name, u.email)}
-                  </div>
-                  <div className="min-w-0">
-                    <b className="block truncate text-sm">{u.name}</b>
-                    <span className="block truncate text-xs" style={{ color: 'var(--muted)' }}>
-                      {u.email}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="hidden sm:inline-flex">
-                    <AppBadge tone={u.role === 'admin' ? 'cream' : 'lavender'}>{u.role}</AppBadge>
-                  </span>
-                  <AppBadge tone={u.disabled ? 'rose' : 'mint'}>
-                    {u.disabled ? 'Disabled' : u.plan}
-                  </AppBadge>
-                  <ChevronRight className="h-4 w-4 shrink-0" style={{ color: 'var(--muted)' }} />
-                </div>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
               </button>
-            ))}
-          </div>
-        ) : (
-          <AppState state="noResults" />
-        )}
-        <AppPagination page={f.page} total={users.data?.total || 0} change={f.setPage} />
-      </AppCard>
+            )
+          })}
+        </nav>
+      </div>
 
-      {/* Activity & Audit Log */}
-      <AppCard>
-        <div className="between mb-4 gap-3">
-          <h2>Activity & audit log</h2>
-          <div className="w-44">
-            <AppDropdown
-              label="Filter action"
-              value={logAction}
-              onChange={(e) => {
-                setLogAction(e.target.value)
-                setLogPage(1)
-              }}
-              options={[
-                { value: 'all', label: 'All actions' },
-                { value: 'signup', label: 'Sign ups' },
-                { value: 'login', label: 'Logins' },
-                { value: 'logout', label: 'Logouts' },
-                { value: 'logout_all_devices', label: 'Admin logout all' },
-                { value: 'force_logout', label: 'Forced logouts' },
-                { value: 'plan_change', label: 'Plan changes' },
-                { value: 'disable', label: 'Disables' },
-                { value: 'enable', label: 'Enables' },
-                { value: 'site_create', label: 'Site added' },
-                { value: 'site_delete', label: 'Site deleted' },
-              ]}
-            />
-          </div>
+      <div
+        className="flex flex-col gap-2 border-t pt-4"
+        style={{ borderColor: 'var(--line)' }}
+      >
+        <div className="px-2 pb-1">
+          <b className="block truncate text-xs">{me.data?.name || 'Administrator'}</b>
+          <span className="block truncate text-[11px]" style={{ color: 'var(--muted)' }}>
+            {me.data?.email}
+          </span>
         </div>
-        {!logs.data ? (
-          <AppState
-            state={logs.error ? 'error' : 'loading'}
-            error={logs.error}
-            retry={logs.refetch}
-          />
-        ) : logs.data.items.length ? (
-          logs.data.items.map((entry) => (
-            <div className="line" key={entry._id}>
-              <div className="min-w-0 grow">
-                <div className="row wrap gap-2">
-                  <AppBadge>{entry.action.replaceAll('_', ' ')}</AppBadge>
-                  <b className="truncate text-sm">{entry.actorEmail}</b>
-                  {entry.targetEmail !== entry.actorEmail && (
-                    <span className="truncate text-xs" style={{ color: 'var(--muted)' }}>
-                      → {entry.targetEmail}
-                    </span>
-                  )}
-                </div>
-                {fmtMeta(entry.meta) && <p className="mt-1 truncate text-xs">{fmtMeta(entry.meta)}</p>}
-              </div>
-              <span className="shrink-0 text-xs" style={{ color: 'var(--muted)' }}>
-                {fmtDate(entry.date)}
-              </span>
-            </div>
-          ))
-        ) : (
-          <AppState state="empty" detail="No activity recorded yet." />
-        )}
-        <AppPagination page={logPage} total={logs.data?.total || 0} change={setLogPage} />
-      </AppCard>
+        <AppButton variant="outline" className="w-full" onClick={() => invalidateAll()}>
+          <RefreshCw /> Refresh
+        </AppButton>
+        <AppButton
+          variant="danger"
+          className="w-full"
+          busy={selfLogout.isPending}
+          onClick={() => selfLogout.mutate()}
+        >
+          <LogOut /> Logout
+        </AppButton>
+      </div>
+    </div>
+  )
 
-      {/* Recent Audit Runs */}
-      <AppCard>
-        <h2>Recent audit runs</h2>
-        {!overview.data ? (
-          <AppState
-            state={overview.error ? 'error' : 'loading'}
-            error={overview.error}
-            retry={overview.refetch}
-          />
-        ) : overview.data.recentRuns.length ? (
-          overview.data.recentRuns.map((run) => (
-            <div className="line" key={run._id}>
-              <div className="min-w-0 grow">
-                <b className="block truncate">{run.url}</b>
-                <p className="truncate text-xs">{run.error || fmtDate(run.createdAt)}</p>
-              </div>
-              {typeof run.report?.score === 'number' && (
-                <AppBadge tone={run.report.score >= 80 ? 'mint' : 'cream'}>
-                  {run.report.score}/100
-                </AppBadge>
+  return (
+    <div className="flex min-h-screen" style={{ background: 'var(--canvas)' }}>
+      {/* Desktop Sticky Sidebar */}
+      <aside
+        className="sticky top-0 hidden h-screen w-64 shrink-0 border-r lg:block"
+        style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}
+      >
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Sidebar Drawer */}
+      <AnimatePresence>
+        {mobileMenu && (
+          <div className="fixed inset-0 z-50 flex lg:hidden">
+            <motion.div
+              className="absolute inset-0"
+              style={{ background: 'rgba(24, 25, 50, 0.36)' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileMenu(false)}
+            />
+            <motion.aside
+              className="relative h-full w-64 border-r shadow-2xl"
+              style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {sidebarContent}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile Top Bar */}
+        <header
+          className="sticky top-0 z-30 flex items-center justify-between border-b px-4 py-3 lg:hidden"
+          style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}
+        >
+          <div className="row gap-2">
+            <AppIconButton label="Open menu" onClick={() => setMobileMenu(true)}>
+              <Menu />
+            </AppIconButton>
+            <Brand decorative />
+          </div>
+          <AppBadge tone="cream">Admin</AppBadge>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+          <div className="between gap-3">
+            <div>
+              <h1>{NAV_ITEMS.find((n) => n.id === tab)?.label}</h1>
+              <p className="text-sm">
+                {tab === 'overview' && 'Platform summary and recent audit activity.'}
+                {tab === 'users' && 'Search, filter, inspect, and manage customer accounts.'}
+                {tab === 'activity' && 'Complete audit trail of user and administrator actions.'}
+                {tab === 'jobs' && 'Queue health and failed background job retries.'}
+                {tab === 'payments' && 'All orders, captures, failures, and refunds.'}
+              </p>
+            </div>
+          </div>
+
+          {/* OVERVIEW TAB */}
+          {tab === 'overview' && (
+            <>
+              {!overview.data ? (
+                <AppCard>
+                  <AppState
+                    state={overview.error ? 'error' : 'loading'}
+                    error={overview.error}
+                    retry={overview.refetch}
+                  />
+                </AppCard>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <AppCard>
+                      <div className="between">
+                        <p className="text-xs font-semibold uppercase tracking-wide">Total users</p>
+                        <Users />
+                      </div>
+                      <h2 className="mt-2 text-2xl">{overview.data.totalUsers}</h2>
+                      <p className="mt-1 text-xs">
+                        {overview.data.activeUsers} active · {overview.data.disabledUsers} disabled
+                      </p>
+                    </AppCard>
+                    <AppCard>
+                      <div className="between">
+                        <p className="text-xs font-semibold uppercase tracking-wide">By plan</p>
+                        <ShieldCheck />
+                      </div>
+                      <div className="row wrap mt-3">
+                        <AppBadge>Free · {overview.data.plans.Free ?? 0}</AppBadge>
+                        <AppBadge tone="cream">Pro · {overview.data.plans.Pro ?? 0}</AppBadge>
+                        <AppBadge tone="mint">
+                          Business · {overview.data.plans.Business ?? 0}
+                        </AppBadge>
+                      </div>
+                    </AppCard>
+                    <AppCard>
+                      <div className="between">
+                        <p className="text-xs font-semibold uppercase tracking-wide">
+                          Tracked websites
+                        </p>
+                        <Globe />
+                      </div>
+                      <h2 className="mt-2 text-2xl">{overview.data.totalSites}</h2>
+                      <p className="mt-1 text-xs">Across all accounts</p>
+                    </AppCard>
+                    <AppCard>
+                      <div className="between">
+                        <p className="text-xs font-semibold uppercase tracking-wide">Recent runs</p>
+                        <Activity />
+                      </div>
+                      <h2 className="mt-2 text-2xl">{overview.data.recentRuns.length}</h2>
+                      <p className="mt-1 text-xs">Latest audit executions</p>
+                    </AppCard>
+                  </div>
+
+                  <AppCard>
+                    <h2 className="mb-3">Recent audit runs</h2>
+                    {overview.data.recentRuns.length ? (
+                      overview.data.recentRuns.map((run) => (
+                        <div className="line" key={run._id}>
+                          <div className="min-w-0 grow">
+                            <b className="block truncate">{run.url}</b>
+                            <p className="truncate text-xs">
+                              {run.error || fmtDate(run.createdAt)}
+                            </p>
+                          </div>
+                          {typeof run.report?.score === 'number' && (
+                            <AppBadge tone={run.report.score >= 80 ? 'mint' : 'cream'}>
+                              {run.report.score}/100
+                            </AppBadge>
+                          )}
+                          <AppBadge tone={run.status === 'failed' ? 'rose' : undefined}>
+                            {run.status}
+                          </AppBadge>
+                        </div>
+                      ))
+                    ) : (
+                      <AppState state="empty" detail="No audit runs yet." />
+                    )}
+                  </AppCard>
+                </>
               )}
-              <AppBadge tone={run.status === 'failed' ? 'rose' : undefined}>{run.status}</AppBadge>
-            </div>
-          ))
-        ) : (
-          <AppState state="empty" detail="No audit runs yet." />
-        )}
-      </AppCard>
+            </>
+          )}
 
-      {/* Background Jobs */}
-      <AppCard>
-        <h2>Background jobs</h2>
-        {jobs.data ? (
-          <>
-            <div className="row wrap my-4">
-              {jobs.data.counts.map((c) => (
-                <AppBadge key={c._id}>
-                  {c._id} · {c.total}
-                </AppBadge>
-              ))}
-            </div>
-            {jobs.data.failed.map((j) => (
-              <div className="line" key={j._id}>
-                <div className="min-w-0 grow">
-                  <b>
-                    {j.kind} · {j.attempts} attempts
-                  </b>
-                  <p>{j.error}</p>
-                </div>
-                <AppButton
-                  variant="outline"
-                  onClick={() => retry.mutate(j._id)}
-                  disabled={retry.isPending}
-                >
-                  Retry
-                </AppButton>
+          {/* USERS TAB */}
+          {tab === 'users' && (
+            <AppCard>
+              <div className="between mb-4">
+                <h2>Users ({users.data?.total ?? 0})</h2>
+                <p className="text-xs">Click any row to inspect & manage</p>
               </div>
-            ))}
-          </>
-        ) : (
-          <AppState state={jobs.error ? 'error' : 'loading'} error={jobs.error} retry={jobs.refetch} />
-        )}
-      </AppCard>
+              <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="flex flex-col justify-end">
+                  <AppSearchField label="Search name or email" value={f.text} change={f.setText} />
+                </div>
+                <AppDropdown
+                  label="Role"
+                  value={roleFilter}
+                  onChange={(e) => {
+                    setRoleFilter(e.target.value)
+                    f.setPage(1)
+                  }}
+                  options={[
+                    { value: 'all', label: 'All roles' },
+                    { value: 'user', label: 'User' },
+                    { value: 'admin', label: 'Admin' },
+                  ]}
+                />
+                <AppDropdown
+                  label="Plan"
+                  value={planFilter}
+                  onChange={(e) => {
+                    setPlanFilter(e.target.value)
+                    f.setPage(1)
+                  }}
+                  options={[
+                    { value: 'all', label: 'All plans' },
+                    { value: 'Free', label: 'Free' },
+                    { value: 'Pro', label: 'Pro' },
+                    { value: 'Business', label: 'Business' },
+                  ]}
+                />
+                <AppDropdown
+                  label="Status"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value)
+                    f.setPage(1)
+                  }}
+                  options={[
+                    { value: 'all', label: 'All statuses' },
+                    { value: 'active', label: 'Active' },
+                    { value: 'disabled', label: 'Disabled' },
+                  ]}
+                />
+              </div>
 
-      <History all />
+              {!users.data ? (
+                <AppState
+                  state={users.error ? 'error' : 'searching'}
+                  error={users.error}
+                  retry={users.refetch}
+                />
+              ) : users.data.items.length ? (
+                <div className="flex flex-col gap-2.5">
+                  {users.data.items.map((u) => (
+                    <button
+                      key={u._id}
+                      type="button"
+                      onClick={() => setSelectedUser(u)}
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors hover:border-[var(--accent)]"
+                      style={{ background: 'var(--canvas)', borderColor: 'var(--line)' }}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                          style={{
+                            background: u.role === 'admin' ? 'var(--ink)' : 'var(--lavender)',
+                            color: u.role === 'admin' ? 'var(--paper)' : 'var(--brand)',
+                          }}
+                        >
+                          {initials(u.name, u.email)}
+                        </div>
+                        <div className="min-w-0">
+                          <b className="block truncate text-sm">{u.name}</b>
+                          <span
+                            className="block truncate text-xs"
+                            style={{ color: 'var(--muted)' }}
+                          >
+                            {u.email}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="hidden sm:inline-flex">
+                          <AppBadge tone={u.role === 'admin' ? 'cream' : 'lavender'}>
+                            {u.role}
+                          </AppBadge>
+                        </span>
+                        <AppBadge tone={u.disabled ? 'rose' : 'mint'}>
+                          {u.disabled ? 'Disabled' : u.plan}
+                        </AppBadge>
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0"
+                          style={{ color: 'var(--muted)' }}
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <AppState state="noResults" />
+              )}
+              <AppPagination page={f.page} total={users.data?.total || 0} change={f.setPage} />
+            </AppCard>
+          )}
+
+          {/* ACTIVITY LOG TAB */}
+          {tab === 'activity' && (
+            <AppCard>
+              <div className="between mb-4 gap-3">
+                <h2>Activity ({logs.data?.total ?? 0})</h2>
+                <div className="w-44">
+                  <AppDropdown
+                    label="Filter action"
+                    value={logAction}
+                    onChange={(e) => {
+                      setLogAction(e.target.value)
+                      setLogPage(1)
+                    }}
+                    options={[
+                      { value: 'all', label: 'All actions' },
+                      { value: 'signup', label: 'Sign ups' },
+                      { value: 'login', label: 'Logins' },
+                      { value: 'logout', label: 'Logouts' },
+                      { value: 'logout_all_devices', label: 'Admin logout all' },
+                      { value: 'force_logout', label: 'Forced logouts' },
+                      { value: 'plan_change', label: 'Plan changes' },
+                      { value: 'disable', label: 'Disables' },
+                      { value: 'enable', label: 'Enables' },
+                      { value: 'site_create', label: 'Site added' },
+                      { value: 'site_delete', label: 'Site deleted' },
+                    ]}
+                  />
+                </div>
+              </div>
+              {!logs.data ? (
+                <AppState
+                  state={logs.error ? 'error' : 'loading'}
+                  error={logs.error}
+                  retry={logs.refetch}
+                />
+              ) : logs.data.items.length ? (
+                logs.data.items.map((entry) => (
+                  <div className="line" key={entry._id}>
+                    <div className="min-w-0 grow">
+                      <div className="row wrap gap-2">
+                        <AppBadge>{entry.action.replaceAll('_', ' ')}</AppBadge>
+                        <b className="truncate text-sm">{entry.actorEmail}</b>
+                        {entry.targetEmail !== entry.actorEmail && (
+                          <span className="truncate text-xs" style={{ color: 'var(--muted)' }}>
+                            → {entry.targetEmail}
+                          </span>
+                        )}
+                      </div>
+                      {fmtMeta(entry.meta) && (
+                        <p className="mt-1 truncate text-xs">{fmtMeta(entry.meta)}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-xs" style={{ color: 'var(--muted)' }}>
+                      {fmtDate(entry.date)}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <AppState state="empty" detail="No activity recorded yet." />
+              )}
+              <AppPagination page={logPage} total={logs.data?.total || 0} change={setLogPage} />
+            </AppCard>
+          )}
+
+          {/* JOBS TAB */}
+          {tab === 'jobs' && (
+            <AppCard>
+              <h2>Background jobs</h2>
+              {jobs.data ? (
+                <>
+                  <div className="row wrap my-4">
+                    {jobs.data.counts.map((c) => (
+                      <AppBadge key={c._id}>
+                        {c._id} · {c.total}
+                      </AppBadge>
+                    ))}
+                  </div>
+                  {jobs.data.failed.length ? (
+                    jobs.data.failed.map((j) => (
+                      <div className="line" key={j._id}>
+                        <div className="min-w-0 grow">
+                          <b>
+                            {j.kind} · {j.attempts} attempts
+                          </b>
+                          <p>{j.error}</p>
+                        </div>
+                        <AppButton
+                          variant="outline"
+                          onClick={() => retry.mutate(j._id)}
+                          disabled={retry.isPending}
+                        >
+                          Retry
+                        </AppButton>
+                      </div>
+                    ))
+                  ) : (
+                    <AppState state="empty" detail="No failed jobs in the queue." />
+                  )}
+                </>
+              ) : (
+                <AppState
+                  state={jobs.error ? 'error' : 'loading'}
+                  error={jobs.error}
+                  retry={jobs.refetch}
+                />
+              )}
+            </AppCard>
+          )}
+
+          {/* PAYMENTS TAB */}
+          {tab === 'payments' && <History all />}
+        </main>
+      </div>
 
       {/* User Detail Side Sheet / Drawer */}
       <AnimatePresence>
@@ -675,6 +843,6 @@ export default function Admin() {
           close={() => setConfirm(null)}
         />
       )}
-    </main>
+    </div>
   )
 }
