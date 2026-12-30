@@ -44,9 +44,9 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs aut
 ## Post-Deploy Checks
 
 ```sh
-curl -fsS https://flowpilot-api.onrender.com/health
-curl -fsS https://flowpilot-api.onrender.com/health/ready
-curl -i  https://flowpilot.onrender.com/api/auth/me   # expect HTTP 401 when signed out
+curl -fsS https://flowpilot-api-4lto.onrender.com/health
+curl -fsS https://flowpilot-api-4lto.onrender.com/health/ready
+curl -i  https://flowpilot-slbe.onrender.com/api/auth/me   # expect HTTP 401 when signed out
 ```
 
 To register or refresh the QStash 3-minute worker schedule after changing `WORKER_URL`:
