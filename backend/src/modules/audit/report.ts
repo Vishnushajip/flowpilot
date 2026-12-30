@@ -33,20 +33,51 @@ export async function audit(raw: string) {
   }
   const links = new Set<string>()
   function inspect(p: typeof page) {
-    const { title, description, h1, headings, missingAlt, schema, lang, anchors, images } = extract(
-      p.text,
-    )
+    const {
+      title,
+      description,
+      h1,
+      headings,
+      missingAlt,
+      schema,
+      lang,
+      anchors,
+      images,
+      canonical,
+      ogTitle,
+      viewport,
+      words,
+    } = extract(p.text)
     const secure = p.url.startsWith('https:')
+    const kb = Math.round(p.bytes / 1024)
     check('Performance', p.url, secure, 'Serve this page over HTTPS')
     check('Performance', p.url, p.ms < 1500, 'Reduce HTML response time below 1.5 seconds')
+    check('Performance', p.url, p.ms < 600, `Response time is ${p.ms} ms (aim for under 600 ms)`)
     check('Performance', p.url, p.bytes <= 512000, 'Reduce HTML size below 500 KB')
+    check('Performance', p.url, p.bytes <= 150000, `HTML payload is ${kb} KB (aim for under 150 KB)`)
     check('SEO', p.url, !!title, 'Add a descriptive page title')
+    check(
+      'SEO',
+      p.url,
+      title.length >= 15 && title.length <= 60,
+      `Title length is ${title.length} chars (recommended 15–60)`,
+    )
     check('SEO', p.url, !!description, 'Write a meta description')
+    check(
+      'SEO',
+      p.url,
+      description.length >= 70 && description.length <= 160,
+      `Meta description length is ${description.length} chars (recommended 70–160)`,
+    )
+    check('SEO', p.url, canonical, 'Add a canonical link tag')
+    check('SEO', p.url, ogTitle, 'Add an Open Graph og:title meta tag')
     check('SEO', p.url, schema, 'Add schema.org structured data')
     check('Content', p.url, h1 === 1, 'Use a single H1 heading')
     check('Content', p.url, headings > 1, 'Organize content with subheadings')
+    check('Content', p.url, words >= 120, `Low visible word count (${words} words; aim for 120+)`)
     check('Accessibility', p.url, missingAlt === 0, missingAlt + ' images need alt attributes')
     check('Accessibility', p.url, !!lang, 'Set a language on the HTML element')
+    check('Accessibility', p.url, viewport, 'Add a responsive viewport meta tag')
     if (p === page)
       for (const href of anchors) {
         try {
