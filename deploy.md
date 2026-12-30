@@ -6,8 +6,15 @@ FlowPilot uses two separate Vercel projects — **`backend`** (Express API) and 
 
 | Branch | Purpose |
 | --- | --- |
-| `main` | Active development, CI verification, and preview checks |
-| `production` | Production releases (pushed from verified `main`) |
+| `main` | Active development & CI checks only (no production deploy) |
+| `production` | Production branch — deploys to Vercel only when pushed here |
+
+## Deploy Only From `production` (Vercel Setting)
+
+In **both** Vercel projects (`flowpilot-api-vs` and `flowpilot-vs`):
+1. Open **Settings → Git**.
+2. Set **Production Branch** to **`production`** (instead of `main`).
+3. Save — pushes to `main` will run GitHub Actions CI checks only and will **not** deploy to production until promoted to `production`.
 
 ## One-Command Deploy (Backend + Frontend Separately)
 
