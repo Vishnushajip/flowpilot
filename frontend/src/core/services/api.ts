@@ -1,4 +1,4 @@
-import { isEnvelope, openPayload, sealPayload } from './crypto'
+import { hasEnvelopeKey, isEnvelope, openPayload, sealPayload } from './crypto'
 
 export class ApiError extends Error {
   constructor(
@@ -11,13 +11,17 @@ export class ApiError extends Error {
 }
 
 async function request(path: string, method: string, body?: unknown, signal?: AbortSignal) {
-  const sealed = body === undefined ? undefined : JSON.stringify(await sealPayload(body))
+  const encrypt = hasEnvelopeKey()
+  const sealed =
+    body === undefined
+      ? undefined
+      : JSON.stringify(encrypt ? await sealPayload(body) : body)
   return fetch('/api/' + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
       'x-flowpilot': '1',
-      'x-fp-enc': '1',
+      ...(encrypt ? { 'x-fp-enc': '1' } : {}),
     },
     credentials: 'same-origin',
     body: sealed,

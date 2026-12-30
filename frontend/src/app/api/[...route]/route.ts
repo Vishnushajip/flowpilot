@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { isEnvelope, openPayload, sealPayload } from '@/core/services/crypto'
+import { hasEnvelopeKey, isEnvelope, openPayload, sealPayload } from '@/core/services/crypto'
 
 async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] }> }) {
   const { route } = await ctx.params
@@ -7,7 +7,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ route: string[] 
   if (!base || !secret)
     return NextResponse.json({ message: 'API proxy configuration missing' }, { status: 503 })
   if (route.some((s) => !/^[-a-zA-Z0-9_]+$/.test(s))) return new Response(null, { status: 404 })
-  const wantsEncrypted = req.headers.get('x-fp-enc') === '1'
+  const wantsEncrypted = hasEnvelopeKey() && req.headers.get('x-fp-enc') === '1'
   const tooLarge = () => NextResponse.json({ message: 'Request too large' }, { status: 413 })
   if (Number(req.headers.get('content-length')) > 32768) return tooLarge()
 

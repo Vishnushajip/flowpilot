@@ -7,7 +7,7 @@
 
 export type CipherEnvelope = { fp: 1; iv: string; d: string }
 
-const KEY_HEX = '6f4c9a2e8b1d5f703a6c9e2b4d8f1a3c5e7b9d0f2a4c6e8b1d3f5a7c9e0b2d4f'
+const KEY_HEX = process.env.NEXT_PUBLIC_PAYLOAD_KEY || ''
 let cachedKey: Promise<CryptoKey> | undefined
 
 function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
@@ -31,7 +31,12 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out
 }
 
+export function hasEnvelopeKey(): boolean {
+  return /^[0-9a-f]{64}$/i.test(KEY_HEX)
+}
+
 function getKey(): Promise<CryptoKey> {
+  if (!hasEnvelopeKey()) throw new Error('Payload encryption key is not configured')
   cachedKey ??= crypto.subtle.importKey('raw', hexToBytes(KEY_HEX), 'AES-GCM', false, [
     'encrypt',
     'decrypt',
